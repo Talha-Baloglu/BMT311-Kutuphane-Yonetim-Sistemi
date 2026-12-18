@@ -1269,6 +1269,7 @@ namespace KutuphaneYonetimSistemi.Forms
             pnlDetailBody.Controls.Add(_lblSeciliYorumDetay);
             pnlDetailBody.Controls.Add(_lblSeciliYorumBaslik);
             _btnDeleteReview.Enabled = false;
+            if (IsMember) _btnDeleteReview.Visible = false; // üye: yalnızca kendi yorumunda görünür
             if (_btnLike != null) { _btnLike.Enabled = false; _btnDislike.Enabled = false; }
 
             var cardForm = CreateCardPanel(IsMember ? "✍️  Okuduğunuz Kitap Hakkında Yorum Yazın" : "ℹ️  Yorum Kuralları", out var pnlForm);
@@ -2516,8 +2517,8 @@ namespace KutuphaneYonetimSistemi.Forms
             if (_dgvYorumlar?.CurrentRow == null || !int.TryParse(_dgvYorumlar.CurrentRow.Cells["Yorum No"].Value?.ToString(), out int yid))
             {
                 _seciliYorumId = 0;
-                if (_btnDeleteReview != null) _btnDeleteReview.Enabled = false;
-                if (_btnLike != null) { _btnLike.Enabled = false; _btnDislike.Enabled = false; }
+                if (_btnDeleteReview != null) { _btnDeleteReview.Enabled = false; if (IsMember) _btnDeleteReview.Visible = false; }
+                if (_btnLike != null) { _btnLike.Enabled = false; _btnDislike.Enabled = false; _btnLike.Visible = true; _btnDislike.Visible = true; }
                 return;
             }
             _seciliYorumId = yid;
@@ -2528,7 +2529,12 @@ namespace KutuphaneYonetimSistemi.Forms
             if (IsMember)
             {
                 bool benim = _db.GetReviewOwner(yid) == U.UyeId;
+                // Kendi yorumu: yalnızca "Yorumumu Sil" görünür (kendine oy verilemez).
+                // Başkasının yorumu: yalnızca Beğen / Beğenme görünür (başkasının yorumu silinemez).
+                _btnDeleteReview.Visible = benim;
                 _btnDeleteReview.Enabled = benim;
+                _btnDeleteReview.Location = new Point(0, 6);
+                _btnLike.Visible = _btnDislike.Visible = !benim;
                 _btnLike.Enabled = !benim;
                 _btnDislike.Enabled = !benim;
                 var oy = benim ? null : _db.GetVote(yid, U.UyeId.Value);
