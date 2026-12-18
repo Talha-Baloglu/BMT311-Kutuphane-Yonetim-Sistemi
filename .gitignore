@@ -1,0 +1,18 @@
+# .NET derleme çıktıları ve IDE dosyaları
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Yerel PostgreSQL bağlantı ayarları ve çevrimdışı önbellek (her makinede ayrı oluşur)
+pg_baglanti.cfg
+kutuphane_db_cache.xml
+
+# Ders dokümanları, taslaklar ve eski rapor yedekleri (repoya dahil değil)
+_eski_rapor_v1/
+2026 Proje duyuru metni*.pdf
+Proje-RAPOR PUANLANDIRMA.pdf
+BMT311_Proje_Rapor_Taslagi*
+Kütüphane Yönetim Sistemi Yapılacak.txt
+~$*
