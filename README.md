@@ -8,7 +8,7 @@
 
 | Yol | Açıklama |
 | :--- | :--- |
-| `veritabani_kurulum.sql` | 18 tablo, kısıtlar, indeksler, 16 trigger, 9 stored procedure, 2 view ve başlangıç verileri |
+| `veritabani_kurulum.sql` | 19 tablo, kısıtlar, indeksler, 17 trigger, 11 stored procedure, 2 view ve başlangıç verileri |
 | `KutuphaneYonetimSistemi/` | C# Windows Forms uygulamasının kaynak kodu |
 | `BMT311_Kutuphane_Yonetim_Sistemi_Proje_Raporu.md` / `.docx` | Proje raporu |
 | `Kutuphane_Yonetim_Sistemi_ERD.svg` / `.pdf` | ER diyagramı (Crow's Foot) |
@@ -20,7 +20,7 @@
 - **Üye kaydı (Sign Up):** okuyucu kendi hesabını açar; şifreler SHA-256 özetiyle saklanır.
 - **Ödünç kuralları veritabanında:** üyelik türüne göre limit ve süre, borçlu veya gecikmiş kitabı olan üyeye ödünç verilmemesi, rezervasyon sırası önceliği, tek seferlik süre uzatma.
 - **Trigger'lar:** stok ve şube sayaçları, otomatik gecikme cezası (5 TL/gün), üye borç bakiyesi, yorum beğeni sayaçları ve değişen alanları kaydeden denetim logu.
-- **Kitap yorumları:** üye yalnızca ödünç aldığı kitaba, kendi adına ve kitap başına bir yorum yazar; kendi yorumunu oylayamaz; görevliler moderasyon yapar.
+- **Kitap yorumları:** üye yalnızca ödünç aldığı kitaba, kendi adına ve kitap başına bir yorum yazar; kendi yorumunu oylayamaz; görevliler uygunsuz yorumları kaldırır ve yorum yazan üyeyi yorum bölümünden geçici (1–365 gün) veya kalıcı olarak engelleyebilir (engel geçmişi `yorum_engelleri` tablosunda tutulur).
 
 ## Kurulum ve Çalıştırma
 

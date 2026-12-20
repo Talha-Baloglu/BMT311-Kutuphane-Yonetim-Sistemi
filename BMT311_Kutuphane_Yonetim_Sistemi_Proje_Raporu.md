@@ -2,13 +2,11 @@
 # TEKNOLOJİ FAKÜLTESİ
 # BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ
 
-## BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ
-## DÖNEM PROJE RAPORU
+## BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ 2025-2026 GÜZ DÖNEMİ
+## PROJE RAPORU
 
-**PROJE KONUSU:** Kütüphane Yönetim Sistemi  
 **GRUP ÜYELERİ:**  
-- `<NUMARA> – <AD SOYAD>`  
-- `<NUMARA> – <AD SOYAD>` *(Tek kişi ise ikinci satırı silebilirsiniz)*
+- Talha Baloğlu - 24181616062
 
 ---
 
@@ -39,9 +37,9 @@ Bu projede **BMT-311 Veritabanı Yönetim Sistemleri** dersi kapsamında bu prob
 - Katalog kaydını (`kitaplar`) fiziksel nüshalardan (`kitap_kopyalari` — zayıf varlık) ayırarak barkod, raf ve kondisyon bazlı stok takibi yapmak.
 - Yönetici, Kütüphane Görevlisi ve Okuyucu Üye rollerini (`roller`, `kullanicilar`) birbirinden ayırmak. Her rol yalnızca kendi yetkisindeki ekranları görür. Şifreler açık metin olarak değil **SHA-256 özeti** olarak saklanır.
 - Okuyucuların kütüphaneye gelmeden **kendi kendine üye olabilmesini (Sign Up)** sağlamak. Kayıt sırasında T.C. Kimlik No biçimi ve tekrarı, şifre politikası, yaş sınırı ve KVKK onayı denetlenir.
-- Ödünç verme, iade, süre uzatma, rezervasyon, ceza tahsilatı ve kıdem zammı süreçlerini 9 adet **Stored Procedure** ile veritabanı katmanında atomik olarak yürütmek. İş kuralları burada denetlendiği için uygulama tarafında atlanamaz.
+- Ödünç verme, iade, süre uzatma, rezervasyon, ceza tahsilatı, kıdem zammı ve yorum engelleme süreçlerini 11 adet **Stored Procedure** ile veritabanı katmanında atomik olarak yürütmek. İş kuralları burada denetlendiği için uygulama tarafında atlanamaz.
 - Stok sayaçlarını, gecikme cezası tahakkukunu, üye borç bakiyesini, yorum beğeni sayaçlarını ve denetim kayıtlarını (`sistem_loglari`) **Trigger**'larla otomatikleştirmek.
-- Okuyucuların yalnızca ödünç alıp okudukları kitaplara, kendi adlarına ve kitap başına tek bir yorum yazabildiği **gerçekçi bir yorum/oylama modülü** sunmak.
+- Okuyucuların yalnızca ödünç alıp okudukları kitaplara, kendi adlarına ve kitap başına tek bir yorum yazabildiği **gerçekçi bir yorum/oylama modülü** sunmak. Kuralları ihlal eden üyeler görevli tarafından yorum bölümünden **geçici veya kalıcı olarak engellenebilir**.
 
 **Hedef Kitle:** Üniversite kütüphaneleri, fakülte okuma salonları, belediye ve araştırma kütüphanelerinde çalışan yöneticiler ve görevliler ile kitap ödünç alan öğrenci, akademisyen ve diğer okuyucular.
 
@@ -59,27 +57,27 @@ https://github.com/Talha-Baloglu/BMT311-Kutuphane-Yonetim-Sistemi
 | Rol | Erişebildiği Ekranlar | Yapabildiği Başlıca İşlemler |
 | :--- | :--- | :--- |
 | **Okuyucu Üye** | Panelim, Kitap Kataloğu, Ödünç ve Rezervasyonlarım, Kitap Yorumları, Profilim | Kendi kendine üye olma; katalog arama; rafta nüshası kalmayan kitap için rezervasyon (bekleme sırası); kendi rezervasyonunu iptal etme; ödünç süresini bir kez uzatma; okuduğu kitaba kendi adına yorum ve puan verme, yorumunu düzenleme ve silme; başkalarının yorumlarını beğenme/beğenmeme; profil ve şifre güncelleme |
-| **Kütüphane Görevlisi** | Ana Sayfa, Kitap Kataloğu ve Nüshalar, Ödünç-İade-Ceza, Üyeler ve Rezervasyonlar, Raporlar ve Kayıtlar, Yorum Moderasyonu | Kitap/nüsha CRUD; ödünç verme ve iade alma; ceza tahsilatı; üye kaydı, güncelleme ve pasifleştirme; personel adına rezervasyon; kurallara aykırı yorumları kaldırma (moderasyon) |
+| **Kütüphane Görevlisi** | Ana Sayfa, Kitap Kataloğu ve Nüshalar, Ödünç-İade-Ceza, Üyeler ve Rezervasyonlar, Raporlar ve Kayıtlar, Yorum Moderasyonu | Kitap/nüsha CRUD; ödünç verme ve iade alma; ceza tahsilatı; üye kaydı, güncelleme ve pasifleştirme; personel adına rezervasyon; kurallara aykırı yorumları kaldırma (moderasyon); yorum yazan üyeyi yorum bölümünden geçici (1–365 gün) veya kalıcı olarak engelleme ve engeli kaldırma |
 | **Yönetici** | Görevli ekranlarının tamamı + Personel ve Şubeler | Personel ekleme/güncelleme/silme; yıllık kıdem zammı; ham tablo görüntüleme ve personel raporu dahil tüm raporlar |
 
 **Sistemin Çözdüğü Problemler ve Yaklaşımımız:**
 1. **Katalog ve Fiziksel Nüsha Ayrımı:** Klasik sistemlerde aynı ISBN'li bir kitabın 3 nüshası olduğunda kitap bilgisi 3 kez tekrarlanır ya da hangi barkodlu nüshanın kimde olduğu izlenemez. Bu projede `kitaplar` güçlü varlık, `kitap_kopyalari` ise `(kitap_id, kopya_no)` bileşik anahtarlı **zayıf varlık** olarak modellenmiştir [1]. Kısmi benzersiz indeks `ux_odunc_aktif_nusha` sayesinde bir nüsha aynı anda yalnızca bir aktif ödünçte bulunabilir.
 2. **Stok ve Bakiye Senkronizasyonu:** Kitabın `/mevcut_adet`, şubenin `/toplam_kitap_sayisi` ve üyenin `/aktif_odunc_sayisi` ile `/toplam_ceza_borcu` değerleri uygulama kodunda güncellenmeyi unutursa veri tutarsız hale gelir. Yorumların `/begeni_sayisi` değerleri için de aynı risk vardır. Bu türetilmiş nitelikler PostgreSQL **Trigger**'ları ile veritabanı motoru seviyesinde hesaplanır [4].
 3. **Üyelik Türüne Göre Ödünç Kuralları:** Öğrenci, akademisyen ve standart üyelerin ödünç limitleri ve süreleri farklıdır. Bu kurallar koda gömülmek yerine `uyelik_tipleri` arama tablosunda tutulur (Standart 3 kitap/14 gün, Öğrenci 5/21, Akademisyen 10/30, VIP 7/30). Kurallar değiştiğinde yalnızca bu tablo güncellenir.
-4. **Yorumların Sahipliği ve Güvenilirliği:** Bir okuyucu yalnızca **ödünç aldığı** kitaba, **kendi adına** ve kitap başına **tek** yorum yazabilir (`UNIQUE (kitap_id, uye_id)` ve `trg_yorum_yazma_kontrol`). Oylar `yorum_oylari` tablosunda üye başına bir kez tutulur. Kişi kendi yorumunu oylayamaz (`trg_yorum_oy_kontrol`). Görevliler yorum yazmaz ve oy vermez, yalnızca moderasyon yapar.
+4. **Yorumların Sahipliği ve Güvenilirliği:** Bir okuyucu yalnızca **ödünç aldığı** kitaba, **kendi adına** ve kitap başına **tek** yorum yazabilir (`UNIQUE (kitap_id, uye_id)` ve `trg_yorum_yazma_kontrol`). Oylar `yorum_oylari` tablosunda üye başına bir kez tutulur. Kişi kendi yorumunu oylayamaz (`trg_yorum_oy_kontrol`). Görevliler yorum yazmaz ve oy vermez, yalnızca moderasyon yapar. Kuralları tekrar ihlal eden üye `yorum_engelleri` tablosuna kaydedilen geçici veya kalıcı bir engelle yorum bölümünden uzaklaştırılır.
 5. **Çok Yazarlı Eserler ve Hiyerarşik Veri:** Bir kitabın birden çok yazarı olabilir (`M:N`); bu ilişki `kitap_yazarlari` kesişim tablosu ile çözülmüştür. Alt kategoriler ve personelin yönetici ilişkisi ise **özyinelemeli (recursive)** yabancı anahtarlarla (`ust_kategori_id`, `yonetici_id`) modellenmiştir [2].
 
 ### 2.2. PROJE TASARIM VE GELİŞTİRME AŞAMALARI
 
 Projenin tasarım ve geliştirme süreci dört ardışık aşamada yürütülmüştür:
-1. **Gereksinim Analizi ve Kavramsal Modelleme:** Kütüphane iş kuralları belirlenmiştir. 14 güçlü varlık ile 4 zayıf/kesişim varlığından oluşan **18 varlık tipi** ve aralarındaki **26 ilişki** rol adları ve kardinaliteleriyle (`1..1`, `0..1`, `1..*`, `0..*`) Crow's Foot gösterimiyle modellenmiştir.
+1. **Gereksinim Analizi ve Kavramsal Modelleme:** Kütüphane iş kuralları belirlenmiştir. 15 güçlü varlık ile 4 zayıf/kesişim varlığından oluşan **19 varlık tipi** ve aralarındaki **28 ilişki** rol adları ve kardinaliteleriyle (`1..1`, `0..1`, `1..*`, `0..*`) Crow's Foot gösterimiyle modellenmiştir.
 2. **Mantıksal Tasarım ve Normalizasyon (UNF → 3NF):** Ham ödünç ve envanter formu verileri sırasıyla 1NF, 2NF ve 3NF aşamalarından geçirilmiş, kısmi ve geçişken bağımlılıklar giderilmiştir.
 3. **Fiziksel Veritabanı Kurulumu:** PostgreSQL 16 üzerinde `veritabani_kurulum.sql` betiği ile şu nesneler oluşturulmuştur:
-   - 18 tablo ve `PK`, `FK`, `UK`, `CHECK` kısıtları,
-   - 2 kısmi benzersiz ve 6 performans indeksi,
-   - 2 yardımcı fonksiyon,
-   - 7 trigger fonksiyonu ve bunlara bağlı 16 trigger,
-   - 9 stored procedure ve 2 view,
+   - 19 tablo ve `PK`, `FK`, `UK`, `CHECK` kısıtları,
+   - 3 kısmi benzersiz ve 6 performans indeksi,
+   - 3 yardımcı fonksiyon,
+   - 8 trigger fonksiyonu ve bunlara bağlı 17 trigger,
+   - 11 stored procedure ve 2 view,
    - başlangıç verileri.
 4. **C# (.NET 9.0 Windows Forms) Arayüz Geliştirme:** Açık/koyu tema destekli bir arayüz geliştirilmiştir. Giriş, kayıt olma ve rol bazlı sayfalardan oluşur; Üye için 5, Görevli için 6 ve Yönetici için 7 sayfa bulunur.
 
@@ -99,6 +97,7 @@ Projenin tasarım ve geliştirme süreci dört ardışık aşamada yürütülmü
 - **Problem 5 – Anlamsız rezervasyonlar:** Rafta nüshası olan kitap için de rezervasyon yapılabiliyordu. **Çözüm:** `sp_rezervasyon_olustur` yalnızca rafta nüsha kalmadığında rezervasyon kabul eder. Üye başına en fazla 3 bekleyen rezervasyona izin verilir ve geçerlilik süresi otomatik hesaplanır. `sp_gunluk_durum_guncelle` süresi dolan rezervasyonları ve geciken ödünçleri her açılışta günceller.
 - **Problem 6 – Geçmişi olan kaydın silinmesi:** Ödünç geçmişi olan bir üyenin silinmesi geçmiş kayıtları bozar. **Çözüm:** Yabancı anahtarlarda `ON DELETE RESTRICT` kullanılır. Ödünç geçmişi olan üye silinmez, hesabı **pasifleştirilir** (`aktif_mi = FALSE`).
 - **Problem 7 – Tekrarlanabilen kıdem zammı ve kayıt dışı işlemler:** Kıdem zammı aynı yıl içinde birden fazla uygulanabiliyordu. Ödünç, iade ve tahsilatı hangi görevlinin yaptığı kaydedilmiyordu. **Çözüm:** `sp_personel_kidem_zammi` aynı yıl ikinci kez çalıştırılırsa hata verir. Oturum açan görevlinin `personel_id`'si ödünç, iade ve ceza tahsilatına (`tahsil_eden_personel_id`) yazılır. `fn_aktif_kullanici()` sayesinde denetim kayıtlarında işlemi yapan kullanıcı görünür.
+- **Problem 8 – Kuralları tekrar ihlal eden üyeye karşı yaptırım yoktu:** Görevli uygunsuz bir yorumu silebiliyor, ancak aynı üye hemen yeni bir yorum yazabiliyordu. **Çözüm:** Görevli, yorum yazan üyeyi gerekçe yazarak yorum bölümünden **geçici** (1, 3, 7, 15, 30, 90, 180 veya 365 gün) ya da **kalıcı** olarak engelleyebilir. Engeller `yorum_engelleri` tablosunda tutulur ve hiçbir zaman silinmez; engel kaldırıldığında kaldırılma tarihi ve kaldıran görevli yazılır, böylece engel geçmişi korunur. `ux_yorum_engel_acik` kısmi benzersiz indeksi bir üyenin aynı anda tek açık engeli olmasını sağlar. Kural veritabanında uygulanır: `trg_yorum_yazma_kontrol` ve `trg_yorum_oy_kontrol` trigger'ları `fn_yorum_engel_mesaji` fonksiyonuyla engeli kontrol eder ve engelli üyenin yorum yazmasını, yorumunu düzenlemesini ve oy kullanmasını reddeder. Geçici engel süresi dolunca kendiliğinden geçersiz olur. Engelli üye yorumları okuyabilir ve kendi yorumunu silebilir.
 
 #### Uygulama Arayüzü Ekran Görüntüleri
 
@@ -162,11 +161,19 @@ Okuyucu başka üyelerin kişisel bilgilerini göremez.
 
 **11. Okuyucu Üye – Kitap Yorumları:**
 ![Şekil 2.11: Üyenin Kitap Yorumları](rapor_gorselleri/ekran11_uye_kitap_yorumlari.png)
-*Açıklama:* Yorum formunda “Yorum Yapan” alanı oturumdaki üyeye sabitlenmiştir. Kitap listesinde yalnızca üyenin ödünç geçmişindeki kitaplar çıkar. Aynı kitaba ikinci kez yorum yapılmaz, mevcut yorum güncellenir. Başkalarının yorumlarına beğeni veya beğenmeme verilebilir; aynı butona tekrar basmak oyu geri alır. Silme butonu yalnızca yorumun sahibine görünür.
+*Açıklama:* Yorum formunda “Yorum Yapan” alanı oturumdaki üyeye sabitlenmiştir. Kitap listesinde yalnızca üyenin ödünç geçmişindeki kitaplar çıkar. Aynı kitaba ikinci kez yorum yapılmaz, mevcut yorum güncellenir. Başkalarının yorumlarına beğeni veya beğenmeme verilebilir; aynı butona tekrar basmak oyu geri alır. Başkasının yorumu seçildiğinde yalnızca Beğen / Beğenme butonları, kendi yorumu seçildiğinde yalnızca “Yorumumu Sil” butonu görünür.
 
 **12. Görevli – Yorum Moderasyonu:**
 ![Şekil 2.12: Yorum Moderasyonu](rapor_gorselleri/ekran12_yorum_moderasyonu.png)
-*Açıklama:* Görevliler yorum yazmaz ve oy vermez. Kurallara aykırı yorumları onay alarak kaldırırlar. Bu işlem `trg_log_yorumlar` tarafından denetim kaydına yazılır.
+*Açıklama:* Görevliler yorum yazmaz ve oy vermez. Kurallara aykırı yorumları onay alarak kaldırırlar. Seçili yorumun yazarını **“Yorum Yazarını Engelle”** butonuyla yorum bölümünden engelleyebilir, engelliyse **“Engeli Değiştir”** veya **“Engeli Kaldır”** seçeneklerini kullanabilirler. Yorum tablosundaki *Yazar Durumu* sütunu yazarın engel durumunu (Aktif / Geçici / Kalıcı) gösterir. Sağdaki **Yorum Bölümünden Engelli Üyeler** listesi yürürlükteki tüm engelleri, bitiş tarihlerini ve sebeplerini listeler; yorumları silinmiş bir üyenin engeli de buradan kaldırılabilir. Yorum silme `trg_log_yorumlar`, engelleme işlemleri `trg_log_yorum_engelleri` tarafından denetim kaydına yazılır.
+
+**13. Görevli – Yorum Bölümünden Engelleme Penceresi:**
+![Şekil 2.13: Yorum Engelleme Penceresi](rapor_gorselleri/ekran13_yorum_engelleme_penceresi.png)
+*Açıklama:* Görevli engel türünü (geçici veya kalıcı) seçer, geçici engel için süreyi (1–365 gün) belirler ve üyeye gösterilecek sebebi yazar. Kalıcı engel için ayrıca onay istenir. Üyenin yürürlükte bir engeli varsa pencere bunu gösterir ve yeni engel eskisinin yerine geçer (ör. geçici engel kalıcıya çevrilebilir). İşlem `CALL sp_yorum_engelle(p_uye_id, p_personel_id, p_sebep, p_gun)` ile veritabanına yazılır; `p_gun` boş bırakılırsa engel kalıcıdır.
+
+**14. Okuyucu Üye – Yorum Bölümünden Engellenmiş Üye Görünümü:**
+![Şekil 2.14: Engellenmiş Üyenin Yorum Ekranı](rapor_gorselleri/ekran14_engelli_uye_yorumlari.png)
+*Açıklama:* Engellenen üye yorumları okumaya devam eder. Yorum yazma alanı salt okunur hale gelir, yayınla butonu “Yorum Yazmanız Engellendi” olarak pasifleşir ve altında engelin bitiş tarihi ile sebebi gösterilir. Beğen / Beğenme butonları gösterilmez. Üye isterse kendi yorumunu silebilir. Uygulama atlanıp doğrudan SQL ile yorum yazılmaya çalışılsa bile trigger'lar aynı mesajla işlemi reddeder.
 
 #### Kodda Kullanılan Önemli Kısımların Açıklaması
 
@@ -225,7 +232,7 @@ Projenin geliştirilmesinde aşağıdaki yazılım, dil ve veritabanı teknoloji
 2. **pgAdmin 4 (Veritabanı Yönetim Aracı):**  
    SQL sorgularının test edilmesi ve trigger/procedure nesnelerinin incelenmesi için kullanılmıştır [5].
 3. **C# ve .NET 9.0 Windows Forms (Masaüstü Uygulama Geliştirme):**  
-   Proje isterlerinde kabul edilen dillerden (Java / C#) **C#** ve **.NET 9.0 Windows Forms** tercih edilmiştir [6]. **Sağladığı Kolaylıklar:** `DataSet`/`DataTable` ve `DataGridView` veri bağlama yetenekleri sayesinde 18 tablo, arama filtreleri ve `JOIN` sorguları yüksek DPI uyumlu, açık/koyu temalı bir arayüzde sunulmuştur. Harici NuGet paketi kullanılmamıştır.
+   Proje isterlerinde kabul edilen dillerden (Java / C#) **C#** ve **.NET 9.0 Windows Forms** tercih edilmiştir [6]. **Sağladığı Kolaylıklar:** `DataSet`/`DataTable` ve `DataGridView` veri bağlama yetenekleri sayesinde 19 tablo, arama filtreleri ve `JOIN` sorguları yüksek DPI uyumlu, açık/koyu temalı bir arayüzde sunulmuştur. Harici NuGet paketi kullanılmamıştır.
 
 ---
 
@@ -235,10 +242,10 @@ Projenin geliştirilmesinde aşağıdaki yazılım, dil ve veritabanı teknoloji
 
 Kavramsal veritabanı tasarımı, organizasyonun veri gereksinimlerinin uygulama ve donanım detaylarından bağımsız olarak varlık, nitelik ve ilişkilerle modellenmesidir [1], [2].
 
-- **Adım 1 (Varlık Tiplerinin Belirlenmesi):** Toplam **18 varlık tipi** belirlenmiştir:
-  - **14 Güçlü Varlık:** `roller`, `kullanicilar`, `kutuphane_subeleri`, `uyelik_tipleri`, `uyeler`, `personeller`, `kategoriler`, `yayinevleri`, `yazarlar`, `kitaplar`, `odunc_islemleri`, `rezervasyonlar`, `sistem_loglari`, `kitap_yorumlari`.
+- **Adım 1 (Varlık Tiplerinin Belirlenmesi):** Toplam **19 varlık tipi** belirlenmiştir:
+  - **15 Güçlü Varlık:** `roller`, `kullanicilar`, `kutuphane_subeleri`, `uyelik_tipleri`, `uyeler`, `personeller`, `kategoriler`, `yayinevleri`, `yazarlar`, `kitaplar`, `odunc_islemleri`, `rezervasyonlar`, `sistem_loglari`, `kitap_yorumlari`, `yorum_engelleri`.
   - **4 Zayıf / Kesişim Varlığı:** `kitap_kopyalari`, `cezalar`, `kitap_yazarlari`, `yorum_oylari`.
-- **Adım 2 (İlişki Tiplerinin ve Rol Adlarının Belirlenmesi):** Varlıklar arasındaki **26 ilişki** tanımlanmıştır. Her ilişki için ad, rol adları (ör. *Yönetici / Alt Personel*, *Ödünç Alan Üye / Ödünç Kaydı*, *Ana Eser / Fiziksel Nüsha*, *Yorum Sahibi / Oy Veren*) ve kardinalite/katılım kısıtları (`1..1`, `0..1`, `1..*`, `0..*`) belirlenmiştir. İlişkilerin tam listesi ER diyagramında numaralı olarak verilmiştir.
+- **Adım 2 (İlişki Tiplerinin ve Rol Adlarının Belirlenmesi):** Varlıklar arasındaki **28 ilişki** tanımlanmıştır. Her ilişki için ad, rol adları (ör. *Yönetici / Alt Personel*, *Ödünç Alan Üye / Ödünç Kaydı*, *Ana Eser / Fiziksel Nüsha*, *Yorum Sahibi / Oy Veren*, *Engelleyen Görevli / Engellenen Üye*) ve kardinalite/katılım kısıtları (`1..1`, `0..1`, `1..*`, `0..*`) belirlenmiştir. İlişkilerin tam listesi ER diyagramında numaralı olarak verilmiştir.
 - **Adım 3 (Niteliklerin ve Özel Nitelik Türlerinin Belirlenmesi):**
   - **Basit Nitelikler:** `isbn`, `kitap_adi`, `basim_yili`, `maas`, `sicil_no`, `puan` vb.
   - **Bileşik Nitelik (Composite Attribute):** `uyeler` varlığındaki `adres` niteliği `adres_il`, `adres_ilce` ve `adres_detay` alt bileşenlerinden oluşur.
@@ -254,7 +261,7 @@ Kavramsal veritabanı tasarımı, organizasyonun veri gereksinimlerinin uygulama
 #### Kavramsal ve Fiziksel ER Diyagramı
 ![Şekil 3.1: Kütüphane Yönetim Sistemi ER Diyagramı](rapor_gorselleri/erd_diyagrami.png)
 
-#### Veri Sözlüğü (Data Dictionary — 18 Tablonun Tamamı)
+#### Veri Sözlüğü (Data Dictionary — 19 Tablonun Tamamı)
 
 | Tablo Adı | Sütun (Nitelik) Adı | Veri Tipi | Kısıtlar (PK/FK/UK/Check) | Açıklama |
 | :--- | :--- | :--- | :--- | :--- |
@@ -380,6 +387,15 @@ Kavramsal veritabanı tasarımı, organizasyonun veri gereksinimlerinin uygulama
 | *(Kesişim Varlığı)* | `uye_id` | `INTEGER` | `PK, FK -> uyeler (CASCADE)` | Oy veren üye (yorum başına tek oy) |
 | | `begendi_mi` | `BOOLEAN` | `NOT NULL` | TRUE = beğendi, FALSE = beğenmedi |
 | | `oy_tarihi` | `TIMESTAMP` | `DEFAULT CURRENT_TIMESTAMP` | Oy zamanı |
+| **19. yorum_engelleri** | `engel_id` | `SERIAL` | `PRIMARY KEY` | Engel kaydı numarası |
+| | `uye_id` | `INTEGER` | `FK -> uyeler (CASCADE); kısmi UNIQUE (açık engel)` | Engellenen üye (aynı anda tek açık engel) |
+| | `engelleyen_personel_id` | `INTEGER` | `FK -> personeller (SET NULL)` | Engeli uygulayan görevli |
+| | `engel_turu` | `VARCHAR(10)` | `CHECK IN ('Geçici', 'Kalıcı')` | Engel türü |
+| | `sebep` | `VARCHAR(250)` | `NOT NULL, CHECK (en az 5 karakter)` | Üyeye gösterilen gerekçe |
+| | `baslangic_tarihi` | `TIMESTAMP` | `DEFAULT CURRENT_TIMESTAMP` | Engelin başladığı zaman |
+| | `bitis_tarihi` | `TIMESTAMP` | `CHECK (Kalıcı → NULL, Geçici → başlangıçtan sonra)` | Geçici engelin bitişi |
+| | `kaldirilma_tarihi` | `TIMESTAMP` | `NULL, CHECK (≥ başlangıç)` | Engel kaldırıldıysa zamanı (kayıt silinmez) |
+| | `kaldiran_personel_id` | `INTEGER` | `FK -> personeller (SET NULL)` | Engeli kaldıran görevli |
 
 ---
 
@@ -388,7 +404,7 @@ Kavramsal veritabanı tasarımı, organizasyonun veri gereksinimlerinin uygulama
 Mantıksal tasarım aşamasında kavramsal ER modelindeki güçlü varlıklar, zayıf varlıklar ve ilişki tipleri ilişkisel şemaya dönüştürülmüş, ardından normalizasyon kuralları (`UNF` → `1NF` → `2NF` → `3NF`) uygulanmıştır [1], [2].
 
 #### 1) Güçlü ve Zayıf Varlık Tiplerinin Gösterimi
-- **Güçlü Varlık Tipleri (Strong Entities — 14 adet):** Kendi birincil anahtarına (`{PK}`) sahip olan ve var olmak için başka bir varlığa bağımlı olmayan varlıklardır: `roller`, `kullanicilar`, `kutuphane_subeleri`, `uyelik_tipleri`, `uyeler`, `personeller`, `kategoriler`, `yayinevleri`, `yazarlar`, `kitaplar`, `odunc_islemleri`, `rezervasyonlar`, `sistem_loglari`, `kitap_yorumlari`.
+- **Güçlü Varlık Tipleri (Strong Entities — 15 adet):** Kendi birincil anahtarına (`{PK}`) sahip olan ve var olmak için başka bir varlığa bağımlı olmayan varlıklardır: `roller`, `kullanicilar`, `kutuphane_subeleri`, `uyelik_tipleri`, `uyeler`, `personeller`, `kategoriler`, `yayinevleri`, `yazarlar`, `kitaplar`, `odunc_islemleri`, `rezervasyonlar`, `sistem_loglari`, `kitap_yorumlari`, `yorum_engelleri`.
 - **Zayıf, Bağımlı ve Kesişim Varlık Tipleri (4 adet):**
   1. `kitap_kopyalari` (zayıf varlık): Fiziksel nüsha ancak bir katalog kitabı varsa var olabilir. Kısmi anahtarı (discriminator) `kopya_no`'dur; birincil anahtar tanımlayıcı varlığın anahtarıyla birleşerek `{kitap_id (PK, FK), kopya_no (PK)}` olur. Kitap silinirse nüshaları da silinir (`ON DELETE CASCADE`).
   2. `cezalar` (bağımlı varlık): Ceza ancak gecikmiş bir ödünç işlemi olduğunda ortaya çıkar. Her ödünç işlemi için en fazla bir ceza vardır (`odunc_id {FK, UK}`, `ON DELETE CASCADE`).
@@ -415,6 +431,7 @@ Mantıksal tasarım aşamasında kavramsal ER modelindeki güçlü varlıklar, z
   - `uyeler (1..1) ── (0..*) cezalar` (`cezalar.uye_id`) ve `personeller (0..1) ── (0..*) cezalar` (`tahsil_eden_personel_id`)
   - `uyeler (1..1) ── (0..*) rezervasyonlar` ve `kitaplar (1..1) ── (0..*) rezervasyonlar`
   - `uyeler (1..1) ── (0..*) kitap_yorumlari` ve `kitaplar (1..1) ── (0..*) kitap_yorumlari`; `UNIQUE (kitap_id, uye_id)` nedeniyle kitap başına tek yorum
+  - `uyeler (1..1) ── (0..*) yorum_engelleri` (`yorum_engelleri.uye_id`; engel geçmişi tutulur, `ux_yorum_engel_acik` nedeniyle aynı anda tek açık engel) ve `personeller (0..1) ── (0..*) yorum_engelleri` (`engelleyen_personel_id`, `kaldiran_personel_id`)
 - **Çoka-Çok (`M:N`) İlişkiler:**
   - `kitaplar (1..*) ── (1..*) yazarlar` → `kitap_yazarlari(kitap_id {PK,FK}, yazar_id {PK,FK}, yazar_sirasi, katki_rolu)`.
   - `uyeler (0..*) ── (0..*) kitap_yorumlari` (“oy verir”) → `yorum_oylari(yorum_id {PK,FK}, uye_id {PK,FK}, begendi_mi, oy_tarihi)`.
@@ -465,7 +482,7 @@ UNF aşamasında bir hücre içinde birden fazla değer vardır (tekrarlayan gru
 
 ##### D) Üçüncü Normal Form (3NF - Third Normal Form)
 **Kural:** Tablo 2NF'de olmalı ve anahtar olmayan hiçbir nitelik birincil anahtara başka bir anahtar olmayan nitelik üzerinden **geçişken bağımlı** olmamalıdır. Yani *X → Y* ve *Y → Z* iken *Y* aday anahtar değilse *Z* ayrı bir tabloya taşınmalıdır [1], [2].  
-**Uygulama:** Geçişken bağımlılıklar giderilerek **18 adet 3NF tablosu** elde edilmiştir. Özellikle ödünç limiti ve süresinin üyeye değil üyelik türüne bağlı olması (`uyelik_tipi → max_odunc, odunc_suresi_gun`) `uyelik_tipleri` arama tablosunun ayrılmasını gerektirmiştir:
+**Uygulama:** Geçişken bağımlılıklar giderilerek **19 adet 3NF tablosu** elde edilmiştir. Özellikle ödünç limiti ve süresinin üyeye değil üyelik türüne bağlı olması (`uyelik_tipi → max_odunc, odunc_suresi_gun`) `uyelik_tipleri` arama tablosunun ayrılmasını gerektirmiştir:
 1. `roller (rol_id {PK}, rol_adi {UK}, yetki_seviyesi, aciklama)`
 2. `kullanicilar (kullanici_id {PK}, rol_id {FK}, kullanici_adi {UK}, sifre_hash, ad, soyad, tc_kimlik_no {UK}, eposta {UK}, telefon, kayit_tarihi, son_giris_tarihi, aktif_mi)`
 3. `kutuphane_subeleri (sube_id {PK}, sube_adi {UK}, sehir, ilce, acik_adres, telefon, toplam_kitap_sayisi)`
@@ -484,6 +501,7 @@ UNF aşamasında bir hücre içinde birden fazla değer vardır (tekrarlayan gru
 16. `sistem_loglari (log_id {PK}, kullanici_id {FK}, islem_tipi, ilgili_tablo, ilgili_kayit_id, aciklama, islem_zamani)`
 17. `kitap_yorumlari (yorum_id {PK}, kitap_id {FK}, uye_id {FK}, puan, yorum_metni, begeni_sayisi, begenmeme_sayisi, yorum_tarihi, guncelleme_tarihi)` — `{UK: (kitap_id, uye_id)}`
 18. `yorum_oylari (yorum_id {PK,FK}, uye_id {PK,FK}, begendi_mi, oy_tarihi)`
+19. `yorum_engelleri (engel_id {PK}, uye_id {FK}, engelleyen_personel_id {FK}, engel_turu, sebep, baslangic_tarihi, bitis_tarihi, kaldirilma_tarihi, kaldiran_personel_id {FK})`
 
 > **Not (Bilinçli Türetilmiş Nitelikler):** `toplam_adet`, `mevcut_adet`, `aktif_odunc_sayisi`, `toplam_ceza_borcu`, `begeni_sayisi` gibi alanlar sık okunan sayaçlardır ve performans için tabloda tutulur. Bu alanlar yalnızca trigger'lar tarafından kaynak tablolardan yeniden hesaplanır; kullanıcı veya uygulama tarafından elle değiştirilmez. Böylece tutarlılık korunur.
 
@@ -542,28 +560,44 @@ CREATE TABLE yorum_oylari (
     oy_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (yorum_id, uye_id)          -- bir üye bir yoruma yalnızca BİR oy verebilir
 );
+
+CREATE TABLE yorum_engelleri (
+    engel_id SERIAL PRIMARY KEY,
+    uye_id INTEGER NOT NULL REFERENCES uyeler(uye_id) ON DELETE CASCADE,
+    engelleyen_personel_id INTEGER REFERENCES personeller(personel_id) ON DELETE SET NULL,
+    engel_turu VARCHAR(10) NOT NULL CHECK (engel_turu IN ('Geçici', 'Kalıcı')),
+    sebep VARCHAR(250) NOT NULL CHECK (length(trim(sebep)) >= 5),
+    baslangic_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    bitis_tarihi TIMESTAMP,
+    kaldirilma_tarihi TIMESTAMP,              -- engel kaldırılınca doldurulur; kayıt silinmez
+    kaldiran_personel_id INTEGER REFERENCES personeller(personel_id) ON DELETE SET NULL,
+    CHECK ((engel_turu = 'Kalıcı' AND bitis_tarihi IS NULL) OR (engel_turu = 'Geçici' AND bitis_tarihi > baslangic_tarihi)),
+    CHECK (kaldirilma_tarihi IS NULL OR kaldirilma_tarihi >= baslangic_tarihi)
+);
 ```
 
 #### 2) İndeksler
 - **Kısmi benzersiz indeksler** iş kurallarını veritabanı seviyesinde garanti eder:
   - `ux_odunc_aktif_nusha ON odunc_islemleri (kitap_id, kopya_no) WHERE odunc_durumu <> 'İade Edildi'`: bir nüsha aynı anda yalnızca bir aktif ödünçte olabilir.
   - `ux_rezervasyon_bekleyen ON rezervasyonlar (uye_id, kitap_id) WHERE rezervasyon_durumu = 'Beklemede'`: bir üyenin aynı kitap için yalnızca bir bekleyen rezervasyonu olabilir.
+  - `ux_yorum_engel_acik ON yorum_engelleri (uye_id) WHERE kaldirilma_tarihi IS NULL`: bir üyenin aynı anda yalnızca bir açık yorum engeli olabilir.
 - **Performans indeksleri:** `ix_odunc_uye`, `ix_odunc_durum`, `ix_ceza_uye`, `ix_rezervasyon_kitap`, `ix_yorum_kitap`, `ix_log_zaman`.
 
 #### 3) Yardımcı Fonksiyonlar
 - **`fn_aktif_kullanici()`:** Uygulamanın oturuma yazdığı `app.kullanici_id` değerini okur. Böylece trigger'lar işlemi kimin yaptığını loglayabilir.
 - **`fn_sifre_hash(kullanici_adi, sifre)`:** `SHA-256(lower(kullanici_adi) || ':' || sifre)` özetini üretir. C# tarafındaki `HashPassword` ile birebir aynı sonucu verir.
+- **`fn_yorum_engel_mesaji(uye_id)`:** Üyenin yürürlükteki (kaldırılmamış ve süresi dolmamış) yorum engelini açıklayan mesajı döndürür, engel yoksa `NULL` verir. Yorum ve oy trigger'ları bu fonksiyonu kullanır; geçici engelin süresi dolduğunda engel kendiliğinden geçersiz sayılır.
 
-#### 4) Veritabanı Trigger Uygulamaları (7 trigger fonksiyonu, 16 trigger)
+#### 4) Veritabanı Trigger Uygulamaları (8 trigger fonksiyonu, 17 trigger)
 1. **`trg_kitap_kopya_stok_guncelle` (`fn_kitap_stok_senkronize`):** Nüsha eklendiğinde, silindiğinde veya durumu değiştiğinde `kitaplar(toplam_adet, mevcut_adet)` ve `kutuphane_subeleri(toplam_kitap_sayisi)` değerlerini yeniden hesaplar. Bu trigger'ın yardımcısı **`trg_kitap_sube_degisimi`** (`fn_sube_stok_yeniden_hesapla`) kitap başka şubeye taşındığında eski ve yeni şubenin toplamlarını düzeltir.
 2. **`trg_odunc_durum_ve_stok` (`fn_odunc_islem_yonetimi`):** Ödünç verildiğinde nüshayı `'Ödünçte'`, iade alındığında `'Rafta'` yapar ve üyenin `aktif_odunc_sayisi` değerini günceller. `gercek_iade_tarihi > son_iade_tarihi` ise `cezalar` tablosuna 5 TL/gün üzerinden otomatik ceza kaydı ekler.
 3. **`trg_ceza_uye_bakiye_guncelle` (`fn_uye_ceza_borcu_guncelle`):** Ceza oluştuğunda veya ödendiğinde `uyeler(toplam_ceza_borcu)` değerini ödenmemiş cezaların toplamı olarak yeniden hesaplar.
-4. **`trg_log_*` — 9 tabloda denetim trigger'ı (`fn_sistem_denetim_logla`):** `kitaplar`, `kitap_kopyalari`, `kullanicilar`, `uyeler`, `personeller`, `odunc_islemleri`, `cezalar`, `rezervasyonlar` ve `kitap_yorumlari` tablolarındaki `INSERT`, `UPDATE` ve `DELETE` işlemlerini `sistem_loglari`'na yazar. Kaydın eski ve yeni hali `JSONB` ile karşılaştırılır; açıklamada **değişen alanlar** listelenir. Yalnızca türetilmiş sayaçlar değiştiyse log yazılmaz, böylece log kirliliği önlenir.
-5. **`trg_yorum_yazma_kontrol` (`fn_yorum_yazma_kontrol`):** Üye ödünç almadığı bir kitaba yorum yazamaz. Düzenleme yapıldığında `guncelleme_tarihi` otomatik atanır.
-6. **`trg_yorum_oy_kontrol` (`fn_yorum_oy_kontrol`):** Üyenin kendi yorumuna oy vermesini engeller.
+4. **`trg_log_*` — 10 tabloda denetim trigger'ı (`fn_sistem_denetim_logla`):** `kitaplar`, `kitap_kopyalari`, `kullanicilar`, `uyeler`, `personeller`, `odunc_islemleri`, `cezalar`, `rezervasyonlar`, `kitap_yorumlari` ve `yorum_engelleri` tablolarındaki `INSERT`, `UPDATE` ve `DELETE` işlemlerini `sistem_loglari`'na yazar. Kaydın eski ve yeni hali `JSONB` ile karşılaştırılır; açıklamada **değişen alanlar** listelenir. Yalnızca türetilmiş sayaçlar değiştiyse log yazılmaz, böylece log kirliliği önlenir.
+5. **`trg_yorum_yazma_kontrol` (`fn_yorum_yazma_kontrol`):** Üye ödünç almadığı bir kitaba yorum yazamaz; yorum bölümünden engelliyse yorum yazamaz ve yorumunu düzenleyemez. Düzenleme yapıldığında `guncelleme_tarihi` otomatik atanır.
+6. **`trg_yorum_oy_kontrol` (`fn_yorum_oy_kontrol`):** Üyenin kendi yorumuna oy vermesini ve yorum bölümünden engelli üyenin oy kullanmasını engeller.
 7. **`trg_yorum_oy_sayac` (`fn_yorum_oy_sayac_guncelle`):** Oy eklendiğinde, değiştiğinde veya geri alındığında yorumun `begeni_sayisi` ve `begenmeme_sayisi` değerlerini `yorum_oylari`'ndan yeniden hesaplar.
 
-#### 5) Stored Procedure Uygulamaları (9 adet)
+#### 5) Stored Procedure Uygulamaları (11 adet)
 1. **`sp_uye_kayit(...)`:** Yeni üyeyi `kullanicilar` ve `uyeler` tablolarına tek işlemde ekler. Kullanıcı adı, T.C. Kimlik No ve e-posta tekrarını ve 7 yaş sınırını denetler, `uyelik_no` değerini otomatik üretir.
 2. **`sp_kitap_odunc_ver(p_uye_id, p_kitap_id, p_kopya_no, p_personel_id)`:** Şu durumlarda ödünç vermeyi reddeder:
    - hesap pasifse,
@@ -582,6 +616,8 @@ CREATE TABLE yorum_oylari (
 7. **`sp_odunc_sure_uzat(p_odunc_id, p_uye_id)`:** Üyenin kendi ödüncünü, üyelik türünün süresi kadar ve yalnızca bir kez uzatır. Gecikmiş kitapta, borç varken veya kitabı bekleyen başka bir üye varken reddedilir.
 8. **`sp_rezervasyon_olustur(p_uye_id, p_kitap_id)`:** Yalnızca rafta nüsha kalmadığında rezervasyon oluşturur ve üye başına en fazla 3 bekleyen rezervasyona izin verir. Geçerlilik süresi ödünçteki nüshaların en geç iade tarihinden itibaren 7 gündür.
 9. **`sp_rezervasyon_iptal(p_rezervasyon_id, p_uye_id)`:** Bekleyen rezervasyonu iptal eder. `p_uye_id` verilirse üye yalnızca kendi rezervasyonunu iptal edebilir.
+10. **`sp_yorum_engelle(p_uye_id, p_personel_id, p_sebep, p_gun)`:** Yalnızca personel çalıştırabilir. `p_gun` boşsa **kalıcı**, 1–365 arasındaysa o kadar günlük **geçici** engel oluşturur; sebep en az 5 karakter olmalıdır. Üyenin açık bir engeli varsa önce o kayıt kapatılır (süresi dolmuşsa bitiş tarihinde, hâlâ geçerliyse şimdi ve bu personel adına), ardından yeni engel eklenir.
+11. **`sp_yorum_engel_kaldir(p_uye_id, p_personel_id)`:** Yalnızca personel çalıştırabilir. Üyenin yürürlükteki engelini kaldırır; kaydı silmek yerine `kaldirilma_tarihi` ve `kaldiran_personel_id` alanlarını doldurur. Yürürlükte engel yoksa hata verir.
 
 #### 6) Görünümler (View)
 - **`vw_kitap_puanlari`:** Kitap başına yorum sayısı ve ortalama puan (`LEFT JOIN` + `GROUP BY`).
@@ -615,11 +651,11 @@ CREATE TABLE yorum_oylari (
 
 ## 4. GÜNCEL VERİTABANI VE UML / ER DİYAGRAMI
 
-PostgreSQL 16 veritabanındaki **18 tablonun son hali** aşağıdaki diyagramda gösterilmiştir. Diyagramda şu bilgiler yer alır:
+PostgreSQL 16 veritabanındaki **19 tablonun son hali** aşağıdaki diyagramda gösterilmiştir. Diyagramda şu bilgiler yer alır:
 - birincil, yabancı ve tekil anahtarlar (`{PK}`, `{FK}`, `{UK}`),
 - veri tipleri ve türetilmiş nitelikler (`/nitelik`),
 - güçlü varlık, zayıf varlık, kesişim varlığı ve arama tablosu ayrımları,
-- 26 ilişkinin adı ve Crow's Foot kardinaliteleri (`1..1`, `0..1`, `1..*`, `0..*`).
+- 28 ilişkinin adı ve Crow's Foot kardinaliteleri (`1..1`, `0..1`, `1..*`, `0..*`).
 
 ![Şekil 4.1: Güncel Veritabanı Şeması ve ER/UML Diyagramı](rapor_gorselleri/erd_diyagrami.png)
 
@@ -634,7 +670,7 @@ Bu dönem projesinde **BMT-311 Veritabanı Yönetim Sistemleri** dersinin temel 
 **Mevcut Sistemlere Göre Artı ve Eksi Yönleri:**
 - **Artı Yönleri:**
   - Katalog kaydı ile fiziksel nüshalar ayrıldığı için her nüshanın barkodu, rafı ve kondisyonu bağımsız izlenebilmektedir.
-  - İş kuralları (ödünç limiti, borç engeli, rezervasyon önceliği, tek yorum, kendi yorumunu oylama yasağı) uygulama kodunda değil veritabanında tanımlıdır. Bu nedenle başka bir istemci (web, mobil) eklendiğinde de aynı kurallar geçerli olur.
+  - İş kuralları (ödünç limiti, borç engeli, rezervasyon önceliği, tek yorum, kendi yorumunu oylama yasağı, yorum engeli) uygulama kodunda değil veritabanında tanımlıdır. Bu nedenle başka bir istemci (web, mobil) eklendiğinde de aynı kurallar geçerli olur.
   - Stok, sayaç, ceza ve denetim kayıtları trigger'larla yönetildiğinden kullanıcı bunları elle bozamaz. Her değişiklik, kimin yaptığı ve hangi alanların değiştiğiyle birlikte loglanır.
   - Okuyucu kendi kendine üye olabilir. Rezervasyon, süre uzatma ve yorum işlemlerini personele ihtiyaç duymadan yapabilir. Personel ve yönetici ise yalnızca kendi yetkisindeki ekranları görür.
   - Şifreler özetlenerek saklanır. T.C. Kimlik No, e-posta ve telefon biçimleri hem uygulamada hem veritabanında denetlenir.
@@ -645,7 +681,7 @@ Bu dönem projesinde **BMT-311 Veritabanı Yönetim Sistemleri** dersinin temel 
   - Barkod okuyucu veya RFID entegrasyonu ile iade tarihi yaklaşan ya da rezervasyonu hazır olan üyelere e-posta/SMS bildirimi gönderen bir servis eklenebilir.
 
 **Edinilen Kazanımlar:** Bu proje sürecinde şu konularda kapsamlı uygulama deneyimi kazanılmıştır:
-- gerçek bir problemi 3NF kurallarına uygun 18 tablolu bir ilişkisel şemaya dönüştürme,
+- gerçek bir problemi 3NF kurallarına uygun 19 tablolu bir ilişkisel şemaya dönüştürme,
 - ER diyagramı tasarlama,
 - `PL/pgSQL` ile trigger ve stored procedure geliştirme,
 - iş kurallarını kısıt ve indekslerle veritabanı seviyesinde güvenceye alma,

@@ -37,6 +37,8 @@ namespace KutuphaneYonetimSistemi.Forms
         private Label _lblSeciliYorumBaslik, _lblSeciliYorumDetay, _lblYorumIstatistik, _lblYorumYapan, _lblYorumBilgi;
         private Button _btnYorumEkle, _btnLike, _btnDislike, _btnDeleteReview;
         private int _seciliYorumId = 0;
+        private Button _btnBanMember, _btnLiftBan;
+        private DataGridView _dgvEngelliler;
 
         // Rol bazlı sayfa yapısı
         private readonly List<(string Nav, string Title, string Subtitle)> _pageMeta = new();
@@ -1146,7 +1148,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 "Kitaplar", "Kitap Nüshaları", "Kitap Yazarları", "Yazarlar", "Yayınevleri",
                 "Kategoriler", "Ödünç İşlemleri", "Cezalar", "Rezervasyonlar",
                 "Üyeler", "Personeller", "Şubeler", "Kullanıcılar", "Roller", "Sistem Kayıtları", "Kitap Yorumları",
-                "Yorum Oyları", "Üyelik Tipleri"
+                "Yorum Oyları", "Üyelik Tipleri", "Yorum Engelleri"
             });
             _cmbTabloSecici.SelectedIndexChanged += CmbTabloSecici_SelectedIndexChanged;
 
@@ -1189,7 +1191,8 @@ namespace KutuphaneYonetimSistemi.Forms
         //  • Üye: yalnızca KENDİ adına ve yalnızca ödünç alıp okuduğu kitaplara yorum yazar.
         //         Bir kitaba tek yorum yapar (tekrar kaydederse güncellenir), yalnızca kendi yorumunu siler,
         //         başkalarının yorumlarını oylar (kendi yorumunu oylayamaz).
-        //  • Görevli/Yönetici: yorum yazmaz ve oylamaz; uygunsuz yorumları kaldırır (moderasyon).
+        //  • Görevli/Yönetici: yorum yazmaz ve oylamaz; uygunsuz yorumları kaldırır (moderasyon) ve
+        //         yorum yazan üyeyi yorum bölümünden GEÇİCİ (1–365 gün) veya KALICI olarak engelleyebilir.
         // =========================================================================
         private Panel BuildPage7Reviews()
         {
@@ -1243,7 +1246,7 @@ namespace KutuphaneYonetimSistemi.Forms
             {
                 Text = IsMember
                     ? "Tablodan bir yorum seçerek tamamını okuyabilir, başka okuyucuların yorumlarını beğenebilir veya beğenmeyebilirsiniz. Aynı butona tekrar basmak oyunuzu geri alır."
-                    : "Tablodan bir yorum seçerek tamamını okuyabilirsiniz. Kütüphane kurallarına aykırı (hakaret, reklam, spoiler vb.) yorumları kaldırabilirsiniz.",
+                    : "Tablodan bir yorum seçerek tamamını okuyabilirsiniz. Kurallara aykırı (hakaret, reklam, spoiler vb.) yorumları kaldırabilir, yorumu yazan üyeyi yorum bölümünden geçici veya kalıcı olarak engelleyebilirsiniz.",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
                 Dock = DockStyle.Top,
@@ -1262,7 +1265,11 @@ namespace KutuphaneYonetimSistemi.Forms
             else
             {
                 _btnDeleteReview = CreateActionButton("🛡️  Yorumu Kaldır (Moderasyon)", new Point(0, 6), new Size(250, 38), Color.FromArgb(220, 38, 38), BtnYorumSil_Click);
-                reviewButtons.Controls.Add(_btnDeleteReview);
+                _btnBanMember = CreateActionButton("🚫  Yorum Yazarını Engelle", new Point(258, 6), new Size(220, 38), Color.FromArgb(194, 65, 12), BtnYorumYazariEngelle_Click);
+                _btnLiftBan = CreateActionButton("✅  Engeli Kaldır", new Point(486, 6), new Size(160, 38), Color.FromArgb(22, 163, 74), BtnYorumYazariEngelKaldir_Click);
+                reviewButtons.Controls.AddRange(new Control[] { _btnDeleteReview, _btnBanMember, _btnLiftBan });
+                _btnBanMember.Enabled = false;
+                _btnLiftBan.Visible = false;
             }
             // Dock=Top kontrollerde son eklenen en üstte yerleşir
             pnlDetailBody.Controls.Add(reviewButtons);
@@ -1330,28 +1337,56 @@ namespace KutuphaneYonetimSistemi.Forms
                     UseMnemonic = false,
                     Font = new Font("Segoe UI", 8.5F),
                     Location = new Point(12, ry),
-                    Size = new Size(356, 48)
+                    Size = new Size(356, 66)
                 };
                 pnlForm.Controls.Add(_lblYorumBilgi);
-                ry += 52;
+                ry += 70;
 
                 _btnYorumEkle = CreateActionButton("💬  Yorumu Yayınla", new Point(12, ry), new Size(356, 42), Color.FromArgb(37, 99, 235), BtnYorumEkle_Click);
                 pnlForm.Controls.Add(_btnYorumEkle);
             }
             else
             {
-                pnlForm.Controls.Add(new Label
+                var lblKurallar = new Label
                 {
-                    Text = "• Yorumları yalnızca okuyucu üyeler, kendi hesaplarıyla yazabilir.\n\n" +
-                           "• Bir üye yalnızca ödünç alıp okuduğu kitaplara yorum yapabilir ve her kitaba tek yorum yazar (sonradan güncelleyebilir).\n\n" +
+                    Text = "• Yorumları yalnızca okuyucu üyeler, kendi hesaplarıyla ve yalnızca ödünç alıp okudukları kitaplara yazabilir (kitap başına tek yorum).\n\n" +
                            "• Üyeler kendi yorumlarını oylayamaz; her üyenin bir yoruma tek oyu vardır.\n\n" +
-                           "• Görevliler ve yöneticiler yorum yazmaz ve oy kullanmaz. Kurallara aykırı yorumları 'Yorumu Kaldır' ile silebilir; bu işlem sistem kayıtlarına moderasyon olarak işlenir.",
+                           "• Görevliler ve yöneticiler yorum yazmaz ve oy kullanmaz. Kurallara aykırı yorumları 'Yorumu Kaldır' ile silebilir.\n\n" +
+                           "• Kuralları ihlal eden üye 'Yorum Yazarını Engelle' ile geçici (1–365 gün) veya kalıcı olarak engellenebilir. Engelli üye yorumları okuyabilir; ancak yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz. Geçici engel süre dolunca kendiliğinden kalkar. Tüm işlemler sistem kayıtlarına işlenir.",
                     Tag = "muted",
                     UseMnemonic = false,
-                    Font = new Font("Segoe UI", 9.3F),
-                    Location = new Point(12, 12),
-                    Size = new Size(356, 330)
-                });
+                    Font = new Font("Segoe UI", 9F),
+                    Dock = DockStyle.Top,
+                    Padding = new Padding(4, 4, 4, 0)
+                };
+                var lblEngelBaslik = new Label
+                {
+                    Text = "⛔  Yorum Bölümünden Engelli Üyeler",
+                    Tag = "accent",
+                    UseMnemonic = false,
+                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(37, 99, 235),
+                    Dock = DockStyle.Top,
+                    Height = 34,
+                    TextAlign = ContentAlignment.BottomLeft
+                };
+                _dgvEngelliler = CreateModernGrid(); // Dock = Fill
+                _dgvEngelliler.MultiSelect = false;
+                var pnlListeAlt = new Panel { Dock = DockStyle.Bottom, Height = 52 };
+                var btnListeKaldir = CreateActionButton("✅  Seçili Üyenin Engelini Kaldır", new Point(0, 8), new Size(356, 40), Color.FromArgb(22, 163, 74), BtnEngelListesindenKaldir_Click);
+                btnListeKaldir.Dock = DockStyle.Bottom;
+                pnlListeAlt.Controls.Add(btnListeKaldir);
+
+                // Dock sırası: son eklenen önce yerleşir -> kurallar en üstte, liste kalan alanı doldurur, buton en altta
+                pnlForm.AutoScroll = false;
+                pnlForm.Controls.Add(_dgvEngelliler);
+                pnlForm.Controls.Add(pnlListeAlt);
+                pnlForm.Controls.Add(lblEngelBaslik);
+                pnlForm.Controls.Add(lblKurallar);
+                void KuralYuksekligi() => lblKurallar.Height = TextRenderer.MeasureText(lblKurallar.Text, lblKurallar.Font,
+                    new Size(Math.Max(100, lblKurallar.ClientSize.Width - 8), int.MaxValue), TextFormatFlags.WordBreak).Height + 10;
+                lblKurallar.Resize += (s, e) => { if (lblKurallar.Width > 0) KuralYuksekligi(); };
+                KuralYuksekligi();
             }
 
             split.Controls.Add(cardGrid, 0, 0);
@@ -2314,7 +2349,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 "kitaplar", "kitap_kopyalari", "kitap_yazarlari", "yazarlar", "yayinevleri",
                 "kategoriler", "odunc_islemleri", "cezalar", "rezervasyonlar",
                 "uyeler", "personeller", "kutuphane_subeleri", "kullanicilar", "roller", "sistem_loglari", "kitap_yorumlari",
-                "yorum_oylari", "uyelik_tipleri"
+                "yorum_oylari", "uyelik_tipleri", "yorum_engelleri"
             };
             int idx = _cmbTabloSecici.SelectedIndex;
             if (idx < 0 || idx >= map.Length) return;
@@ -2455,6 +2490,7 @@ namespace KutuphaneYonetimSistemi.Forms
             dt.Columns.Add("👍", typeof(int));
             dt.Columns.Add("👎", typeof(int));
             if (benimUyeId != null) dt.Columns.Add("Oyum", typeof(string));
+            else dt.Columns.Add("Yazar Durumu", typeof(string));
             dt.Columns.Add("Tarih", typeof(string));
 
             var uyeMap = UyeAdMap();
@@ -2486,6 +2522,11 @@ namespace KutuphaneYonetimSistemi.Forms
                     var oy = sahip == benimUyeId ? null : _db.GetVote(ToInt(yr["yorum_id"]), benimUyeId.Value);
                     row.Add(sahip == benimUyeId ? "Sizin yorumunuz" : oy == true ? "👍 Beğendim" : oy == false ? "👎 Beğenmedim" : "-");
                 }
+                else
+                {
+                    string durum = _db.GetReviewBanShortText(sahip);
+                    row.Add(string.IsNullOrEmpty(durum) ? "Aktif" : durum);
+                }
                 string tarih = Tarih(yr["yorum_tarihi"], "dd.MM.yyyy HH:mm");
                 if (yr["guncelleme_tarihi"] != DBNull.Value) tarih += " (düzenlendi)";
                 row.Add(tarih);
@@ -2505,6 +2546,8 @@ namespace KutuphaneYonetimSistemi.Forms
             }
             UpdateReviewDetail();
 
+            RefreshBannedMembersList();
+
             double ort = sayac > 0 ? (double)toplamPuan / sayac : 0.0;
             if (_lblYorumIstatistik != null)
                 _lblYorumIstatistik.Text = sayac > 0 ? $"⭐ Ortalama Puan: {ort:F1} / 5.0  ({sayac} Yorum)" : "Henüz yorum yok";
@@ -2519,6 +2562,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 _seciliYorumId = 0;
                 if (_btnDeleteReview != null) { _btnDeleteReview.Enabled = false; if (IsMember) _btnDeleteReview.Visible = false; }
                 if (_btnLike != null) { _btnLike.Enabled = false; _btnDislike.Enabled = false; _btnLike.Visible = true; _btnDislike.Visible = true; }
+                if (_btnBanMember != null) { _btnBanMember.Enabled = false; _btnLiftBan.Visible = false; }
                 return;
             }
             _seciliYorumId = yid;
@@ -2529,12 +2573,14 @@ namespace KutuphaneYonetimSistemi.Forms
             if (IsMember)
             {
                 bool benim = _db.GetReviewOwner(yid) == U.UyeId;
-                // Kendi yorumu: yalnızca "Yorumumu Sil" görünür (kendine oy verilemez).
+                bool engelli = _db.GetActiveReviewBan(U.UyeId.Value) != null;
+                // Kendi yorumu: yalnızca "Yorumumu Sil" görünür (kendine oy verilemez; engelli üye de kendi yorumunu silebilir).
                 // Başkasının yorumu: yalnızca Beğen / Beğenme görünür (başkasının yorumu silinemez).
+                // Yorum bölümünden engelli üye oy kullanamaz: Beğen / Beğenme gösterilmez.
                 _btnDeleteReview.Visible = benim;
                 _btnDeleteReview.Enabled = benim;
                 _btnDeleteReview.Location = new Point(0, 6);
-                _btnLike.Visible = _btnDislike.Visible = !benim;
+                _btnLike.Visible = _btnDislike.Visible = !benim && !engelli;
                 _btnLike.Enabled = !benim;
                 _btnDislike.Enabled = !benim;
                 var oy = benim ? null : _db.GetVote(yid, U.UyeId.Value);
@@ -2544,7 +2590,148 @@ namespace KutuphaneYonetimSistemi.Forms
             else
             {
                 _btnDeleteReview.Enabled = true;
+                int sahip = _db.GetReviewOwner(yid);
+                bool engelli = _db.GetActiveReviewBan(sahip) != null;
+                _btnBanMember.Enabled = sahip > 0;
+                _btnBanMember.Text = engelli ? "🚫  Engeli Değiştir" : "🚫  Yorum Yazarını Engelle";
+                _btnLiftBan.Visible = engelli;
+                if (engelli) _lblSeciliYorumDetay.Text = "⛔ Yorumun yazarı engelli — " + _db.GetReviewBanMessage(sahip).Replace("Yorum bölümünü kullanmanız ", "") + "\n" + _lblSeciliYorumDetay.Text;
             }
+        }
+
+        // ---------------------------- Yorum engelleri (görevli / yönetici) ----------------------------
+        private void RefreshBannedMembersList()
+        {
+            if (_dgvEngelliler == null) return;
+            var dt = new DataTable();
+            dt.Columns.Add("Üye No", typeof(int));
+            dt.Columns.Add("Üye", typeof(string));
+            dt.Columns.Add("Engel / Bitiş", typeof(string));
+            dt.Columns.Add("Sebep", typeof(string));
+            var uyeMap = UyeAdMap();
+            foreach (var uyeId in uyeMap.Keys.OrderBy(k => k))
+            {
+                var e = _db.GetActiveReviewBan(uyeId);
+                if (e == null) continue;
+                dt.Rows.Add(uyeId, uyeMap[uyeId], PgDatabaseService.IsPermanentBan(e) ? "⛔ Kalıcı" : "⏳ " + Tarih(e["bitis_tarihi"], "dd.MM.yyyy"), e["sebep"].ToString());
+            }
+            _dgvEngelliler.DataSource = dt;
+            var cols = _dgvEngelliler.Columns;
+            if (cols.Contains("Üye No")) { cols["Üye No"].FillWeight = 45; cols["Üye"].FillWeight = 110; cols["Engel / Bitiş"].FillWeight = 120; cols["Sebep"].FillWeight = 170; }
+        }
+
+        private string UyeAdi(int uyeId) => UyeAdMap().GetValueOrDefault(uyeId, $"Üye #{uyeId}");
+
+        private void BtnYorumYazariEngelle_Click()
+        {
+            if (_seciliYorumId == 0) return;
+            int uyeId = _db.GetReviewOwner(_seciliYorumId);
+            if (uyeId > 0) ShowReviewBanDialog(uyeId);
+        }
+
+        private void BtnYorumYazariEngelKaldir_Click()
+        {
+            if (_seciliYorumId == 0) return;
+            int uyeId = _db.GetReviewOwner(_seciliYorumId);
+            if (uyeId > 0) LiftReviewBanWithConfirm(uyeId);
+        }
+
+        private void BtnEngelListesindenKaldir_Click()
+        {
+            if (_dgvEngelliler?.CurrentRow == null || !int.TryParse(_dgvEngelliler.CurrentRow.Cells["Üye No"].Value?.ToString(), out int uyeId))
+            {
+                MessageBox.Show(this, "Lütfen engelli üyeler listesinden bir üye seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            LiftReviewBanWithConfirm(uyeId);
+        }
+
+        private void LiftReviewBanWithConfirm(int uyeId)
+        {
+            if (!Confirm($"{UyeAdi(uyeId)} adlı üyenin yorum engeli kaldırılsın mı?\nÜye yeniden yorum yazabilecek ve oy kullanabilecek.", "Yorum Engelini Kaldır")) return;
+            ShowResult(_db.LiftReviewBan(uyeId), "Yorum Engeli");
+        }
+
+        /// <summary>Görevlinin bir üyeyi yorum bölümünden geçici (süre seçilir) veya kalıcı olarak engellediği pencere.</summary>
+        private void ShowReviewBanDialog(int uyeId)
+        {
+            string ad = UyeAdi(uyeId);
+            string mevcut = _db.GetReviewBanMessage(uyeId);
+            using var dlg = new Form
+            {
+                Text = "Yorum Bölümünden Engelle",
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                StartPosition = FormStartPosition.CenterParent,
+                Font = new Font("Segoe UI", 9.5F),
+                BackColor = Color.White
+            };
+            int y = 18;
+            dlg.Controls.Add(new Label { Text = $"Engellenecek üye: {ad}", UseMnemonic = false, Font = new Font("Segoe UI", 10.5F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true });
+            y += 32;
+            if (mevcut != null)
+            {
+                dlg.Controls.Add(new Label
+                {
+                    Text = "Bu üyenin yürürlükte bir engeli var; yeni engel eskisinin yerine geçer.\n" + mevcut,
+                    UseMnemonic = false,
+                    ForeColor = Color.FromArgb(185, 28, 28),
+                    Font = new Font("Segoe UI", 8.5F),
+                    Location = new Point(20, y),
+                    Size = new Size(420, 52)
+                });
+                y += 58;
+            }
+
+            var rbGecici = new RadioButton { Text = "⏳  Geçici engel — süre:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true, Checked = true };
+            var cmbSure = new ComboBox { Location = new Point(230, y - 2), Width = 120, DropDownStyle = ComboBoxStyle.DropDownList };
+            int[] sureler = { 1, 3, 7, 15, 30, 90, 180, 365 };
+            foreach (int g in sureler) cmbSure.Items.Add($"{g} gün");
+            cmbSure.SelectedIndex = 2;
+            y += 34;
+            var rbKalici = new RadioButton { Text = "⛔  Kalıcı engel (bir görevli kaldırana kadar)", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true };
+            rbGecici.CheckedChanged += (s, e) => cmbSure.Enabled = rbGecici.Checked;
+            y += 38;
+
+            dlg.Controls.Add(new Label { Text = "Engel sebebi (üyeye gösterilir):", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true });
+            y += 24;
+            var txtSebep = new TextBox
+            {
+                Multiline = true,
+                MaxLength = 250,
+                ScrollBars = ScrollBars.Vertical,
+                Location = new Point(20, y),
+                Size = new Size(420, 70),
+                PlaceholderText = "Örn. hakaret içeren yorumlar, reklam, spoiler..."
+            };
+            y += 78;
+            dlg.Controls.Add(new Label
+            {
+                Text = "Engelli üye yorumları okuyabilir; ancak yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz. Mevcut yorumları yerinde kalır.",
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Font = new Font("Segoe UI", 8.5F),
+                Location = new Point(20, y),
+                Size = new Size(420, 36)
+            });
+            y += 46;
+
+            var btnOk = new Button { Text = "Engeli Uygula", Location = new Point(220, y), Size = new Size(140, 34) };
+            var btnCancel = new Button { Text = "Vazgeç", Location = new Point(366, y), Size = new Size(74, 34), DialogResult = DialogResult.Cancel };
+            btnOk.Click += (s, e) =>
+            {
+                int? gun = rbGecici.Checked ? sureler[Math.Max(0, cmbSure.SelectedIndex)] : (int?)null;
+                if (gun == null && MessageBox.Show(dlg, $"{ad} yorum bölümünden KALICI olarak engellenecek. Emin misiniz?", "Kalıcı Engel",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return;
+                var res = _db.BanFromReviews(uyeId, gun, txtSebep.Text);
+                MessageBox.Show(dlg, res.Message, "Yorum Engeli", MessageBoxButtons.OK, res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                if (res.Success) dlg.DialogResult = DialogResult.OK;
+            };
+            dlg.Controls.AddRange(new Control[] { rbGecici, cmbSure, rbKalici, txtSebep, btnOk, btnCancel });
+            dlg.ClientSize = new Size(460, y + 50);
+            dlg.CancelButton = btnCancel;
+            if (dlg.ShowDialog(this) == DialogResult.OK) RefreshAllViews();
         }
 
         private void LoadOwnReviewForSelectedBook()
@@ -2572,6 +2759,16 @@ namespace KutuphaneYonetimSistemi.Forms
                 _txtYorumMetni.Text = "";
                 _btnYorumEkle.Text = "💬  Yorumu Yayınla";
                 _lblYorumBilgi.Text = "Yorumunuz adınızla yayınlanır. Listede yalnızca ödünç aldığınız kitaplar görünür.";
+            }
+
+            // Yorum bölümünden engelli üye yorum yazamaz / düzenleyemez (fn_yorum_engel_mesaji kuralı)
+            string engel = _db.GetReviewBanMessage(U.UyeId.Value);
+            _txtYorumMetni.ReadOnly = engel != null;
+            if (engel != null)
+            {
+                _btnYorumEkle.Enabled = false;
+                _btnYorumEkle.Text = "⛔  Yorum Yazmanız Engellendi";
+                _lblYorumBilgi.Text = "⛔ " + engel;
             }
         }
 
@@ -3012,6 +3209,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 else if (h.Contains("Yorumu") || h.Contains("Açıklama") || h == "Adres") c.FillWeight = 260;
                 else if (h.StartsWith("Kitap") || h == "Kitap Adı" || h.Contains("Ad Soyad") || h.Contains("Adı Soyadı") || h == "Üye" || h == "Okuyucu Üye" || h == "Yazar" || h.Contains("Şube Adı") || h == "Kalan / Gecikme" || h == "Kalan Gün" || h == "Durum")
                     c.FillWeight = 170;
+                else if (h == "Yazar Durumu") c.FillWeight = 120;
                 else if (h == "Nüsha" || h == "👍" || h == "👎" || h == "Uzatma" || h == "Sıra" || h == "Rafta" || h == "Toplam" || h == "Sayfa" || h == "Yorum")
                     c.FillWeight = 55;
                 else c.FillWeight = 100;

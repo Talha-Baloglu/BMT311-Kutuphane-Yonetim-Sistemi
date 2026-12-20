@@ -3,7 +3,7 @@
 -- BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ DÖNEM PROJESİ
 -- PROJE KONUSU : KÜTÜPHANE YÖNETİM SİSTEMİ
 -- VERİTABANI   : PostgreSQL 16 (pgAdmin 4 Uyumlu)
--- SÜRÜM        : 2.0 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, iş kuralları)
+-- SÜRÜM        : 2.1 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, yorum engelleme, iş kuralları)
 -- =============================================================================
 
 SET client_encoding = 'UTF8';
@@ -11,6 +11,7 @@ SET client_encoding = 'UTF8';
 -- =============================================================================
 -- 0. TEMİZLİK (Yeniden kurulum kolaylığı için)
 -- =============================================================================
+DROP TABLE IF EXISTS yorum_engelleri CASCADE;
 DROP TABLE IF EXISTS yorum_oylari CASCADE;
 DROP TABLE IF EXISTS kitap_yorumlari CASCADE;
 DROP TABLE IF EXISTS sistem_loglari CASCADE;
@@ -52,7 +53,7 @@ END;
 $$;
 
 -- =============================================================================
--- 1. TABLOLARIN OLUŞTURULMASI (3NF NORMALİZASYON - 18 TABLO)
+-- 1. TABLOLARIN OLUŞTURULMASI (3NF NORMALİZASYON - 19 TABLO)
 -- =============================================================================
 
 -- 1) ROLLER (Güçlü Varlık - Yönetici / Personel / Üye)
@@ -268,6 +269,23 @@ CREATE TABLE yorum_oylari (
     PRIMARY KEY (yorum_id, uye_id)
 );
 
+-- 19) YORUM ENGELLERİ (Moderasyon - görevli bir üyeyi yorum bölümünden GEÇİCİ veya KALICI olarak engeller)
+--     Kayıtlar silinmez; engel kaldırıldığında kaldirilma_tarihi doldurulur, böylece engel geçmişi korunur.
+CREATE TABLE yorum_engelleri (
+    engel_id SERIAL PRIMARY KEY,
+    uye_id INTEGER NOT NULL REFERENCES uyeler(uye_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    engelleyen_personel_id INTEGER REFERENCES personeller(personel_id) ON UPDATE CASCADE ON DELETE SET NULL,
+    engel_turu VARCHAR(10) NOT NULL CHECK (engel_turu IN ('Geçici', 'Kalıcı')),
+    sebep VARCHAR(250) NOT NULL CHECK (length(trim(sebep)) >= 5),
+    baslangic_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    bitis_tarihi TIMESTAMP,
+    kaldirilma_tarihi TIMESTAMP,
+    kaldiran_personel_id INTEGER REFERENCES personeller(personel_id) ON UPDATE CASCADE ON DELETE SET NULL,
+    -- Kalıcı engelin bitişi yoktur; geçici engelin bitişi başlangıçtan sonra olmalıdır
+    CHECK ((engel_turu = 'Kalıcı' AND bitis_tarihi IS NULL) OR (engel_turu = 'Geçici' AND bitis_tarihi > baslangic_tarihi)),
+    CHECK (kaldirilma_tarihi IS NULL OR kaldirilma_tarihi >= baslangic_tarihi)
+);
+
 -- -----------------------------------------------------------------------------
 -- İNDEKSLER (Kısmi benzersiz indeksler iş kurallarını veritabanı seviyesinde garanti eder)
 -- -----------------------------------------------------------------------------
@@ -281,6 +299,8 @@ CREATE INDEX ix_odunc_durum ON odunc_islemleri (odunc_durumu);
 CREATE INDEX ix_ceza_uye ON cezalar (uye_id);
 CREATE INDEX ix_rezervasyon_kitap ON rezervasyonlar (kitap_id, rezervasyon_durumu);
 CREATE INDEX ix_yorum_kitap ON kitap_yorumlari (kitap_id);
+-- Bir üyenin aynı anda yalnızca BİR açık (kaldırılmamış) yorum engeli olabilir
+CREATE UNIQUE INDEX ux_yorum_engel_acik ON yorum_engelleri (uye_id) WHERE kaldirilma_tarihi IS NULL;
 CREATE INDEX ix_log_zaman ON sistem_loglari (islem_zamani DESC);
 
 -- =============================================================================
@@ -309,6 +329,26 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
     SELECT encode(sha256(convert_to(lower(p_kullanici_adi) || ':' || p_sifre, 'UTF8')), 'hex');
+$$;
+
+
+-- Üyenin yürürlükteki yorum engelini açıklayan mesajı döndürür; engel yoksa NULL.
+-- Geçici engelin süresi dolduysa (bitis_tarihi geçtiyse) engel kendiliğinden geçersiz sayılır.
+CREATE OR REPLACE FUNCTION fn_yorum_engel_mesaji(p_uye_id INTEGER)
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT CASE WHEN e.engel_turu = 'Kalıcı'
+                THEN 'Yorum bölümünü kullanmanız kalıcı olarak engellenmiştir. Sebep: ' || e.sebep
+                ELSE 'Yorum bölümünü kullanmanız ' || to_char(e.bitis_tarihi, 'DD.MM.YYYY HH24:MI')
+                     || ' tarihine kadar engellenmiştir. Sebep: ' || e.sebep
+           END
+    FROM yorum_engelleri e
+    WHERE e.uye_id = p_uye_id
+      AND e.kaldirilma_tarihi IS NULL
+      AND (e.bitis_tarihi IS NULL OR e.bitis_tarihi > CURRENT_TIMESTAMP)
+    LIMIT 1;
 $$;
 
 -- =============================================================================
@@ -481,6 +521,7 @@ BEGIN
         WHEN 'cezalar' THEN 'Ceza kaydı'
         WHEN 'rezervasyonlar' THEN 'Rezervasyon'
         WHEN 'kitap_yorumlari' THEN 'Kitap yorumu'
+        WHEN 'yorum_engelleri' THEN 'Yorum engeli'
         ELSE TG_TABLE_NAME END;
     v_islem_etiket := CASE TG_OP WHEN 'INSERT' THEN 'eklendi' WHEN 'UPDATE' THEN 'güncellendi' ELSE 'silindi' END;
 
@@ -519,14 +560,23 @@ CREATE TRIGGER trg_log_rezervasyonlar AFTER INSERT OR UPDATE OR DELETE ON rezerv
     FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('rezervasyon_id', 'rezervasyon_durumu');
 CREATE TRIGGER trg_log_yorumlar AFTER INSERT OR UPDATE OR DELETE ON kitap_yorumlari
     FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('yorum_id', 'puan', 'begeni_sayisi', 'begenmeme_sayisi');
+CREATE TRIGGER trg_log_yorum_engelleri AFTER INSERT OR UPDATE OR DELETE ON yorum_engelleri
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('engel_id', 'engel_turu');
 
 
--- TRIGGER 5: Yorum yazma kuralı — üye YALNIZCA ödünç aldığı (okuduğu) bir kitaba yorum yazabilir.
+-- TRIGGER 5: Yorum yazma kuralı — üye YALNIZCA ödünç aldığı (okuduğu) bir kitaba yorum yazabilir
+--            ve yorum bölümünden engellenmişse (geçici/kalıcı) yorum yazamaz veya yorumunu düzenleyemez.
 CREATE OR REPLACE FUNCTION fn_yorum_yazma_kontrol()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_engel TEXT := fn_yorum_engel_mesaji(NEW.uye_id);
 BEGIN
+    IF v_engel IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_engel;
+    END IF;
+
     IF NOT EXISTS (
         SELECT 1 FROM odunc_islemleri
         WHERE uye_id = NEW.uye_id AND kitap_id = NEW.kitap_id
@@ -547,12 +597,17 @@ FOR EACH ROW
 EXECUTE FUNCTION fn_yorum_yazma_kontrol();
 
 
--- TRIGGER 6: Oy kuralı — üye kendi yorumuna oy veremez.
+-- TRIGGER 6: Oy kuralı — üye kendi yorumuna oy veremez; yorum bölümünden engelliyse oy kullanamaz.
 CREATE OR REPLACE FUNCTION fn_yorum_oy_kontrol()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_engel TEXT := fn_yorum_engel_mesaji(NEW.uye_id);
 BEGIN
+    IF v_engel IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_engel;
+    END IF;
     IF EXISTS (SELECT 1 FROM kitap_yorumlari WHERE yorum_id = NEW.yorum_id AND uye_id = NEW.uye_id) THEN
         RAISE EXCEPTION 'Kendi yorumunuzu beğenemez veya beğenmeme olarak işaretleyemezsiniz.';
     END IF;
@@ -954,6 +1009,71 @@ BEGIN
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'İptal edilebilecek (bekleyen) bir rezervasyon bulunamadı.';
+    END IF;
+END;
+$$;
+
+
+-- SP 10: Yorum engeli (yalnızca personel). p_gun NULL => KALICI engel, aksi halde 1-365 günlük GEÇİCİ engel.
+-- Üyenin açık bir engeli varsa (ör. geçici engeli kalıcıya çevirmek) yeni engel onun yerine geçer; eski kayıt kapatılır.
+CREATE OR REPLACE PROCEDURE sp_yorum_engelle(
+    p_uye_id INTEGER,
+    p_personel_id INTEGER,
+    p_sebep VARCHAR,
+    p_gun INTEGER DEFAULT NULL
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM personeller WHERE personel_id = p_personel_id) THEN
+        RAISE EXCEPTION 'Yorum engelini yalnızca kütüphane personeli uygulayabilir.';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM uyeler WHERE uye_id = p_uye_id) THEN
+        RAISE EXCEPTION 'Engellenecek üye bulunamadı.';
+    END IF;
+    IF p_gun IS NOT NULL AND (p_gun < 1 OR p_gun > 365) THEN
+        RAISE EXCEPTION 'Geçici engel süresi 1 ile 365 gün arasında olmalıdır.';
+    END IF;
+    IF length(trim(COALESCE(p_sebep, ''))) < 5 THEN
+        RAISE EXCEPTION 'Engel sebebi en az 5 karakter olmalıdır.';
+    END IF;
+
+    -- Açık kaydı kapat: süresi dolmuşsa bitiş tarihinde, hâlâ geçerliyse şimdi (bu personel tarafından)
+    UPDATE yorum_engelleri
+    SET kaldirilma_tarihi = LEAST(CURRENT_TIMESTAMP, COALESCE(bitis_tarihi, CURRENT_TIMESTAMP)),
+        kaldiran_personel_id = CASE WHEN bitis_tarihi IS NULL OR bitis_tarihi > CURRENT_TIMESTAMP THEN p_personel_id END
+    WHERE uye_id = p_uye_id AND kaldirilma_tarihi IS NULL;
+
+    INSERT INTO yorum_engelleri (uye_id, engelleyen_personel_id, engel_turu, sebep, bitis_tarihi)
+    VALUES (p_uye_id, p_personel_id,
+            CASE WHEN p_gun IS NULL THEN 'Kalıcı' ELSE 'Geçici' END,
+            trim(p_sebep),
+            CASE WHEN p_gun IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + make_interval(days => p_gun) END);
+END;
+$$;
+
+
+-- SP 11: Yorum engelini kaldırma (yalnızca personel). Kayıt silinmez; kaldırılma tarihi ve kaldıran personel yazılır.
+CREATE OR REPLACE PROCEDURE sp_yorum_engel_kaldir(
+    p_uye_id INTEGER,
+    p_personel_id INTEGER
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM personeller WHERE personel_id = p_personel_id) THEN
+        RAISE EXCEPTION 'Yorum engelini yalnızca kütüphane personeli kaldırabilir.';
+    END IF;
+
+    UPDATE yorum_engelleri
+    SET kaldirilma_tarihi = CURRENT_TIMESTAMP,
+        kaldiran_personel_id = p_personel_id
+    WHERE uye_id = p_uye_id
+      AND kaldirilma_tarihi IS NULL
+      AND (bitis_tarihi IS NULL OR bitis_tarihi > CURRENT_TIMESTAMP);
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Bu üyenin yürürlükte olan bir yorum engeli yok.';
     END IF;
 END;
 $$;

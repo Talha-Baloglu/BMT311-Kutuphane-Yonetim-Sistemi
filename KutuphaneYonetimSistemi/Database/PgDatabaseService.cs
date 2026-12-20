@@ -76,7 +76,7 @@ namespace KutuphaneYonetimSistemi.Database
     /// </summary>
     public class PgDatabaseService
     {
-        public const string SemaSurumu = "2.0";
+        public const string SemaSurumu = "2.1";
         public const decimal GunlukCezaTutari = 5.00m;
         public const int MaxBekleyenRezervasyon = 3;
 
@@ -278,7 +278,7 @@ namespace KutuphaneYonetimSistemi.Database
         {
             IsPostgresLiveConnected = false;
             IsPostgresSchemaOutdated = false;
-            int code = RunPsql(DatabaseName, "SELECT 1 FROM roller LIMIT 1;\nSELECT 1 FROM yorum_oylari LIMIT 1;\nSELECT 1 FROM uyelik_tipleri LIMIT 1;\n", 6000, out _, out _);
+            int code = RunPsql(DatabaseName, "SELECT 1 FROM roller LIMIT 1;\nSELECT 1 FROM yorum_oylari LIMIT 1;\nSELECT 1 FROM uyelik_tipleri LIMIT 1;\nSELECT 1 FROM yorum_engelleri LIMIT 1;\n", 6000, out _, out _);
             if (code == 0)
             {
                 IsPostgresLiveConnected = ReloadFromPostgres();
@@ -334,7 +334,7 @@ namespace KutuphaneYonetimSistemi.Database
             RunDailyMaintenance();
             LastExecutedSql = $"-- veritabani_kurulum.sql çalıştırıldı ({Host}:{Port}/{DatabaseName})";
             return (true, $"PostgreSQL ({Host}:{Port}/{DatabaseName}) bağlantısı sağlandı ve ayarlarınız kaydedildi.\n" +
-                          "18 tablo, 16 trigger (8 trigger fonksiyonu), 9 stored procedure, 2 görünüm ve başlangıç verileri kuruldu.");
+                          "19 tablo, 17 trigger (8 trigger fonksiyonu), 11 stored procedure, 2 görünüm ve başlangıç verileri kuruldu.");
         }
 
         /// <summary>Tüm tabloları COPY ... TO STDOUT (CSV) ile tek psql çağrısında okur ve DataSet'e yükler.</summary>
@@ -550,7 +550,7 @@ namespace KutuphaneYonetimSistemi.Database
         }
 
         // =========================================================================
-        // ŞEMA (PostgreSQL ile birebir aynı 18 tablo) VE ÇEVRİMDIŞI BAŞLANGIÇ VERİLERİ
+        // ŞEMA (PostgreSQL ile birebir aynı 19 tablo) VE ÇEVRİMDIŞI BAŞLANGIÇ VERİLERİ
         // =========================================================================
         private void AddTable(string name, params (string Col, Type Type)[] cols)
         {
@@ -605,6 +605,8 @@ namespace KutuphaneYonetimSistemi.Database
             AddTable("kitap_yorumlari", ("yorum_id", I32), ("kitap_id", I32), ("uye_id", I32), ("puan", I32), ("yorum_metni", STR), ("begeni_sayisi", I32),
                 ("begenmeme_sayisi", I32), ("yorum_tarihi", DT), ("guncelleme_tarihi", DT));
             AddTable("yorum_oylari", ("yorum_id", I32), ("uye_id", I32), ("begendi_mi", BOOL), ("oy_tarihi", DT));
+            AddTable("yorum_engelleri", ("engel_id", I32), ("uye_id", I32), ("engelleyen_personel_id", I32), ("engel_turu", STR), ("sebep", STR),
+                ("baslangic_tarihi", DT), ("bitis_tarihi", DT), ("kaldirilma_tarihi", DT), ("kaldiran_personel_id", I32));
 
             // Uygulama içi yardımcı tablolar (PostgreSQL'de karşılığı SERIAL dizileridir)
             AddTable("_sekanslar", ("tablo", STR), ("son_deger", I32));
@@ -1437,7 +1439,7 @@ namespace KutuphaneYonetimSistemi.Database
             {
                 var yorumIds = Rows("kitap_yorumlari").Where(r => I(r["uye_id"]) == uyeId).Select(r => I(r["yorum_id"])).ToList();
                 foreach (var r in Rows("yorum_oylari").Where(r => I(r["uye_id"]) == uyeId || yorumIds.Contains(I(r["yorum_id"]))).ToList()) r.Delete();
-                foreach (var t in new[] { "kitap_yorumlari", "rezervasyonlar" })
+                foreach (var t in new[] { "kitap_yorumlari", "rezervasyonlar", "yorum_engelleri" })
                     foreach (var r in Rows(t).Where(r => I(r["uye_id"]) == uyeId).ToList()) r.Delete();
                 uRow.Delete();
                 Find("kullanicilar", "kullanici_id", kulId)?.Delete();
@@ -1559,6 +1561,11 @@ namespace KutuphaneYonetimSistemi.Database
             return Persist($"DELETE FROM kullanicilar WHERE kullanici_id = {kulId};", () =>
             {
                 foreach (var alt in Rows("personeller").Where(r => I(r["yonetici_id"]) == personelId)) alt["yonetici_id"] = DBNull.Value;
+                foreach (var e in Rows("yorum_engelleri"))
+                {
+                    if (I(e["engelleyen_personel_id"]) == personelId) e["engelleyen_personel_id"] = DBNull.Value;
+                    if (I(e["kaldiran_personel_id"]) == personelId) e["kaldiran_personel_id"] = DBNull.Value;
+                }
                 pRow.Delete();
                 kRow?.Delete();
                 Db.AcceptChanges();
@@ -1647,6 +1654,8 @@ namespace KutuphaneYonetimSistemi.Database
             if (metin.Length > 1000) return (false, "Yorumunuz en fazla 1000 karakter olabilir.");
             if (puan < 1 || puan > 5) return (false, "Puan 1 ile 5 arasında olmalıdır.");
             if (!GetReviewableBookIds(uyeId).Contains(kitapId)) return (false, "Yalnızca ödünç alıp okuduğunuz kitaplara yorum yazabilirsiniz.");
+            string engel = GetReviewBanMessage(uyeId);
+            if (engel != null) return (false, engel);
 
             var mevcut = GetOwnReview(uyeId, kitapId);
             if (mevcut != null)
@@ -1675,6 +1684,8 @@ namespace KutuphaneYonetimSistemi.Database
             var yorum = Find("kitap_yorumlari", "yorum_id", yorumId);
             if (yorum == null) return (false, "Yorum bulunamadı.");
             if (I(yorum["uye_id"]) == uyeId) return (false, "Kendi yorumunuzu beğenemez veya beğenmeme olarak işaretleyemezsiniz.");
+            string engel = GetReviewBanMessage(uyeId);
+            if (engel != null) return (false, engel);
 
             var mevcut = Rows("yorum_oylari").FirstOrDefault(r => I(r["yorum_id"]) == yorumId && I(r["uye_id"]) == uyeId);
             if (mevcut != null && B(mevcut["begendi_mi"]) == begendi)
@@ -1714,6 +1725,100 @@ namespace KutuphaneYonetimSistemi.Database
                 Db.AcceptChanges();
                 AddAuditLog("DELETE", "kitap_yorumlari", yorumId, "Kitap yorumu silindi" + ek);
             }, $"Yorum (#{yorumId}) silindi{ek}.");
+        }
+
+        // =========================================================================
+        // YORUM ENGELLERİ (MODERASYON) — sp_yorum_engelle / sp_yorum_engel_kaldir
+        // =========================================================================
+        /// <summary>Üyenin yürürlükteki yorum engeli (kaldırılmamış ve süresi dolmamış); yoksa null.</summary>
+        public DataRow GetActiveReviewBan(int uyeId)
+        {
+            DateTime simdi = DateTime.Now;
+            return Rows("yorum_engelleri").FirstOrDefault(r => I(r["uye_id"]) == uyeId && r["kaldirilma_tarihi"] == DBNull.Value &&
+                (r["bitis_tarihi"] == DBNull.Value || Convert.ToDateTime(r["bitis_tarihi"]) > simdi));
+        }
+
+        public static bool IsPermanentBan(DataRow engel) => engel != null && S(engel["engel_turu"]) == "Kalıcı";
+
+        /// <summary>fn_yorum_engel_mesaji fonksiyonunun karşılığı: üyeye gösterilecek engel açıklaması; engel yoksa null.</summary>
+        public string GetReviewBanMessage(int uyeId)
+        {
+            var e = GetActiveReviewBan(uyeId);
+            if (e == null) return null;
+            return IsPermanentBan(e)
+                ? "Yorum bölümünü kullanmanız kalıcı olarak engellenmiştir. Sebep: " + S(e["sebep"])
+                : $"Yorum bölümünü kullanmanız {Convert.ToDateTime(e["bitis_tarihi"]).ToString("dd.MM.yyyy HH:mm", Inv)} tarihine kadar engellenmiştir. Sebep: {S(e["sebep"])}";
+        }
+
+        /// <summary>Kısa durum metni (tablolarda gösterilir): "Kalıcı engelli", "Geçici engelli" veya boş.</summary>
+        public string GetReviewBanShortText(int uyeId)
+        {
+            var e = GetActiveReviewBan(uyeId);
+            if (e == null) return "";
+            return IsPermanentBan(e) ? "⛔ Kalıcı" : "⏳ Geçici";
+        }
+
+        private string UyeAdSoyad(int uyeId)
+        {
+            var k = UyeKullaniciRow(uyeId);
+            return k == null ? $"Üye #{uyeId}" : $"{S(k["ad"])} {S(k["soyad"])}";
+        }
+
+        /// <summary>Görevli/yönetici bir üyeyi yorum bölümünden engeller. gun == null ise KALICI, aksi halde gün sayısı kadar GEÇİCİ.
+        /// Engelli üye yorumları okuyabilir; ancak yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz.</summary>
+        public (bool Success, string Message) BanFromReviews(int uyeId, int? gun, string sebep)
+        {
+            if (CurrentUser?.IsStaff != true || CurrentUser.PersonelId == null)
+                return (false, "Yorum engelini yalnızca kütüphane personeli uygulayabilir.");
+            if (Find("uyeler", "uye_id", uyeId) == null) return (false, "Engellenecek üye bulunamadı.");
+            if (gun.HasValue && (gun.Value < 1 || gun.Value > 365)) return (false, "Geçici engel süresi 1 ile 365 gün arasında olmalıdır.");
+            string neden = (sebep ?? "").Trim();
+            if (neden.Length < 5) return (false, "Lütfen engel sebebini yazın (en az 5 karakter).");
+            if (neden.Length > 250) return (false, "Engel sebebi en fazla 250 karakter olabilir.");
+
+            int pid = CurrentUser.PersonelId.Value;
+            string tur = gun.HasValue ? "Geçici" : "Kalıcı";
+            DateTime simdi = DateTime.Now;
+            DateTime? bitis = gun.HasValue ? simdi.AddDays(gun.Value) : (DateTime?)null;
+            string ad = UyeAdSoyad(uyeId);
+            string sql = $"CALL sp_yorum_engelle({uyeId}, {pid}, {Q(neden)}, {(gun.HasValue ? gun.Value.ToString(Inv) : "NULL")});";
+            string mesaj = gun.HasValue
+                ? $"{ad}, yorum bölümünden {gun} gün süreyle ({bitis.Value.ToString("dd.MM.yyyy HH:mm", Inv)} tarihine kadar) engellendi."
+                : $"{ad}, yorum bölümünden KALICI olarak engellendi. Engel siz kaldırana kadar sürer.";
+            mesaj += "\n\nBu süre boyunca yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz. Mevcut yorumları yerinde kalır; gerekirse 'Yorumu Kaldır' ile ayrıca silebilirsiniz.";
+
+            return Persist(sql, () =>
+            {
+                // Açık kayıt varsa kapat (süresi dolmuşsa bitiş tarihinde, hâlâ geçerliyse şimdi bu personel tarafından)
+                foreach (var r in Rows("yorum_engelleri").Where(r => I(r["uye_id"]) == uyeId && r["kaldirilma_tarihi"] == DBNull.Value).ToList())
+                {
+                    bool gecerli = r["bitis_tarihi"] == DBNull.Value || Convert.ToDateTime(r["bitis_tarihi"]) > simdi;
+                    r["kaldirilma_tarihi"] = gecerli ? simdi : r["bitis_tarihi"];
+                    r["kaldiran_personel_id"] = gecerli ? pid : DBNull.Value;
+                    AddAuditLog("UPDATE", "yorum_engelleri", I(r["engel_id"]),
+                        $"Yorum engeli güncellendi ({S(r["engel_turu"])}) — değişen alanlar: kaldirilma_tarihi{(gecerli ? ", kaldiran_personel_id" : "")}");
+                }
+                int id = NextId("yorum_engelleri", "engel_id");
+                Db.Tables["yorum_engelleri"].Rows.Add(id, uyeId, pid, tur, neden, simdi,
+                    bitis.HasValue ? (object)bitis.Value : DBNull.Value, DBNull.Value, DBNull.Value);
+                AddAuditLog("INSERT", "yorum_engelleri", id, $"Yorum engeli eklendi ({tur})");
+            }, mesaj);
+        }
+
+        /// <summary>Üyenin yürürlükteki yorum engelini kaldırır. Kayıt silinmez; kaldırılma tarihi ve kaldıran personel yazılır.</summary>
+        public (bool Success, string Message) LiftReviewBan(int uyeId)
+        {
+            if (CurrentUser?.IsStaff != true || CurrentUser.PersonelId == null)
+                return (false, "Yorum engelini yalnızca kütüphane personeli kaldırabilir.");
+            var e = GetActiveReviewBan(uyeId);
+            if (e == null) return (false, "Bu üyenin yürürlükte olan bir yorum engeli yok.");
+            int pid = CurrentUser.PersonelId.Value;
+            return Persist($"CALL sp_yorum_engel_kaldir({uyeId}, {pid});", () =>
+            {
+                e["kaldirilma_tarihi"] = DateTime.Now;
+                e["kaldiran_personel_id"] = pid;
+                AddAuditLog("UPDATE", "yorum_engelleri", I(e["engel_id"]), $"Yorum engeli güncellendi ({S(e["engel_turu"])}) — değişen alanlar: kaldirilma_tarihi, kaldiran_personel_id");
+            }, $"{UyeAdSoyad(uyeId)} için yorum engeli kaldırıldı. Üye yeniden yorum yazabilir ve oy kullanabilir.");
         }
 
         /// <summary>Kitap başına ortalama puan ve yorum sayısı (vw_kitap_puanlari görünümünün karşılığı).</summary>
