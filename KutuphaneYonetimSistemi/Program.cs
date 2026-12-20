@@ -67,6 +67,17 @@ namespace KutuphaneYonetimSistemi
                 CaptureControlBitmap(register, Path.Combine(outDir, "ekran_kayit_ol.png"));
                 register.Close();
             }
+            ThemeState.IsDarkMode = true;
+            using (var register = new RegisterForm(dbService))
+            {
+                register.StartPosition = FormStartPosition.Manual;
+                register.Location = new Point(50, 50);
+                register.Show();
+                Application.DoEvents();
+                CaptureControlBitmap(register, Path.Combine(outDir, "ekran_kayit_ol_karanlik.png"));
+                register.Close();
+            }
+            ThemeState.IsDarkMode = false;
 
             // Her rol için ana ekranların görüntüsü (rol bazlı yetkilendirme raporda gösterilebilsin)
             CaptureRole(dbService, outDir, "admin", "yonetici", darkTheme: true);

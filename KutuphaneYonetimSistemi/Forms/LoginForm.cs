@@ -423,7 +423,9 @@ namespace KutuphaneYonetimSistemi.Forms
         private void BtnRegister_Click(object sender, EventArgs e)
         {
             using var reg = new RegisterForm(_db);
-            if (reg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(reg.RegisteredUsername))
+            var sonuc = reg.ShowDialog(this);
+            ApplyTheme(); // kayıt ekranında tema değiştirildiyse giriş ekranı da aynı temaya geçer
+            if (sonuc == DialogResult.OK && !string.IsNullOrEmpty(reg.RegisteredUsername))
             {
                 _txtUsername.Text = reg.RegisteredUsername;
                 _txtPassword.Text = "";

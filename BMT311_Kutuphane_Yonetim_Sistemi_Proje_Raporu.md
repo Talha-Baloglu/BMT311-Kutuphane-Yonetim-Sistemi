@@ -79,7 +79,7 @@ Projenin tasarım ve geliştirme süreci dört ardışık aşamada yürütülmü
    - 8 trigger fonksiyonu ve bunlara bağlı 17 trigger,
    - 11 stored procedure ve 2 view,
    - başlangıç verileri.
-4. **C# (.NET 9.0 Windows Forms) Arayüz Geliştirme:** Açık/koyu tema destekli bir arayüz geliştirilmiştir. Giriş, kayıt olma ve rol bazlı sayfalardan oluşur; Üye için 5, Görevli için 6 ve Yönetici için 7 sayfa bulunur.
+4. **C# (.NET 9.0 Windows Forms) Arayüz Geliştirme:** Açık/koyu tema destekli bir arayüz geliştirilmiştir. Giriş, kayıt olma ve rol bazlı sayfalardan oluşur; Üye için 5, Görevli için 6 ve Yönetici için 7 sayfa bulunur. Tema seçimi giriş, kayıt ve ana ekranlar arasında ortaktır.
 
 **Geliştirme Aşamasında Karşılaşılan Problemler ve Üretilen Çözümler:**
 - **Problem 1 – Kayıt olma (Sign Up) ekranı yoktu:** Yeni okuyucular yalnızca personel tarafından eklenebiliyordu. **Çözüm:** Giriş ekranına “Hesabınız yok mu? Üye Olun” bağlantısı ve kayıt formu eklenmiştir. Kayıt `sp_uye_kayit` prosedürüyle `kullanicilar` ve `uyeler` tablolarına tek işlemde yazılır. Bu prosedür kullanıcı adı, T.C. Kimlik No ve e-posta tekrarını ve 7 yaş sınırını denetler. Uygulama ayrıca T.C. Kimlik No biçimini (11 hane, yalnızca rakam, 0 ile başlamaz) ve şifre politikasını (en az 8 karakter, harf + rakam) kontrol eder. Okuyucu kendi kaydında yalnızca *Standart* veya *Öğrenci* üyelik türünü seçebilir. *Akademisyen* ve *VIP* türlerini yalnızca personel atayabilir.
@@ -98,6 +98,9 @@ Projenin tasarım ve geliştirme süreci dört ardışık aşamada yürütülmü
 - **Problem 6 – Geçmişi olan kaydın silinmesi:** Ödünç geçmişi olan bir üyenin silinmesi geçmiş kayıtları bozar. **Çözüm:** Yabancı anahtarlarda `ON DELETE RESTRICT` kullanılır. Ödünç geçmişi olan üye silinmez, hesabı **pasifleştirilir** (`aktif_mi = FALSE`).
 - **Problem 7 – Tekrarlanabilen kıdem zammı ve kayıt dışı işlemler:** Kıdem zammı aynı yıl içinde birden fazla uygulanabiliyordu. Ödünç, iade ve tahsilatı hangi görevlinin yaptığı kaydedilmiyordu. **Çözüm:** `sp_personel_kidem_zammi` aynı yıl ikinci kez çalıştırılırsa hata verir. Oturum açan görevlinin `personel_id`'si ödünç, iade ve ceza tahsilatına (`tahsil_eden_personel_id`) yazılır. `fn_aktif_kullanici()` sayesinde denetim kayıtlarında işlemi yapan kullanıcı görünür.
 - **Problem 8 – Kuralları tekrar ihlal eden üyeye karşı yaptırım yoktu:** Görevli uygunsuz bir yorumu silebiliyor, ancak aynı üye hemen yeni bir yorum yazabiliyordu. **Çözüm:** Görevli, yorum yazan üyeyi gerekçe yazarak yorum bölümünden **geçici** (1, 3, 7, 15, 30, 90, 180 veya 365 gün) ya da **kalıcı** olarak engelleyebilir. Engeller `yorum_engelleri` tablosunda tutulur ve hiçbir zaman silinmez; engel kaldırıldığında kaldırılma tarihi ve kaldıran görevli yazılır, böylece engel geçmişi korunur. `ux_yorum_engel_acik` kısmi benzersiz indeksi bir üyenin aynı anda tek açık engeli olmasını sağlar. Kural veritabanında uygulanır: `trg_yorum_yazma_kontrol` ve `trg_yorum_oy_kontrol` trigger'ları `fn_yorum_engel_mesaji` fonksiyonuyla engeli kontrol eder ve engelli üyenin yorum yazmasını, yorumunu düzenlemesini ve oy kullanmasını reddeder. Geçici engel süresi dolunca kendiliğinden geçersiz olur. Engelli üye yorumları okuyabilir ve kendi yorumunu silebilir.
+- **Problem 9 – Bilgi mesajlarında teknik ifadeler vardı:** Örneğin ceza tahsilatından sonra “üye borcu trigger ile güncellendi” gibi kullanıcıyı ilgilendirmeyen teknik ifadeler gösteriliyordu; veritabanı hataları da İngilizce ve teknik ayrıntılarıyla ekrana yansıyabiliyordu. **Çözüm:** Tüm bilgi ve uyarı pencereleri kütüphane personelinin ve okuyucunun anlayacağı bir dille yeniden yazılmıştır (ör. *“Burak Şahin adlı üyeden 30,00 TL gecikme cezası tahsil edildi. Üyenin ödenmemiş borcu kalmadı.”*). İşlemlerde kayıt numarası yerine kişi ve kitap adları kullanılır. PostgreSQL hataları SQLSTATE koduna göre sınıflandırılır: iş kuralı mesajları (`RAISE EXCEPTION`) olduğu gibi Türkçe gösterilir; benzersizlik (`23505`), yabancı anahtar (`23503`), geçersiz değer (`23514`) ve bağlantı hataları ise sade açıklamalara çevrilir.
+- **Problem 10 – Arayüzde taşan ve boş kalan alanlar:** Kayıt formu sabit açık renkteydi ve tema seçeneği yoktu. Raporlar ekranında yöneticinin “Tablo Seçimi” alanı kartın dışına taşıyor, görevlide ise gizlenen “Personel Görevleri” butonu yerinde boşluk bırakıyordu. Ana sayfadaki ödünç kartı iki basamaklı sayılarda kesiliyor, bazı sayfalarda sağdaki işlem formları dar kalıyordu. **Çözüm:** Kayıt formu ana ekranlarla aynı kart tasarımına ve açık/koyu tema düğmesine kavuşmuştur; formda değiştirilen tema giriş ekranına da yansır. Rapor butonları akış düzeninde (`FlowLayoutPanel`) dizilir: rolün göremediği rapor boşluk bırakmaz, pencere daraldığında butonlar alt satıra geçer. Tablo seçimi kartın sağında sabit genişlikte ayrı bir alana alınmıştır. İşlem formlarının bulunduğu sütun genişletilmiştir.
+- **Problem 11 – Sunumda gösterilebilecek senaryolar azdı:** 6 kitap ve 5 ödünç kaydıyla gecikme, bakım, rezervasyon sırası gibi durumlar tek tek elle hazırlanmak zorundaydı. **Çözüm:** Kurulum betiğine 50 yeni kitap ile farklı ödünç, iade, gecikme, ceza, rezervasyon ve yorum senaryoları eklenmiştir (bkz. Bölüm 3.3 – 7). Aynı veriler çevrimdışı modda da birebir üretilir.
 
 #### Uygulama Arayüzü Ekran Görüntüleri
 
@@ -109,11 +112,11 @@ Aşağıda uygulamanın temel ekran görüntüleri ve açıklamaları yer almakt
 
 **2. Yeni Üye Kayıt (Sign Up) Formu:**
 ![Şekil 2.2: Üye Kayıt Formu](rapor_gorselleri/ekran02_uye_kayit_formu.png)
-*Açıklama:* Okuyucunun kendi hesabını oluşturduğu formdur. Seçilen üyelik türünün ödünç kuralları `uyelik_tipleri` tablosundan okunarak anında gösterilir. Kayıt `CALL sp_uye_kayit(...)` ile tek işlemde yapılır. Üyelik numarası (`UYE-YYYY-NNN`) otomatik üretilir.
+*Açıklama:* Okuyucunun kendi hesabını oluşturduğu formdur. Ana ekranlarla aynı kart tasarımını kullanır ve sağ üstteki düğmeyle açık/koyu tema arasında geçiş yapılabilir. Seçilen üyelik türünün ödünç kuralları `uyelik_tipleri` tablosundan okunarak anında gösterilir. Kayıt `CALL sp_uye_kayit(...)` ile tek işlemde yapılır. Üyelik numarası (`UYE-YYYY-NNN`) otomatik üretilir.
 
 **3. Yönetici – Ana Sayfa (Koyu Tema):**
 ![Şekil 2.3: Yönetici Ana Sayfası](rapor_gorselleri/ekran03_yonetici_ana_sayfa.png)
-*Açıklama:* Toplam eser ve nüsha, raftaki nüsha, aktif üye, ödünçteki ve geciken kitap, ödenmemiş ceza ve bekleyen rezervasyon sayılarını gösterir. Altında şube bazlı envanter, son ödünç işlemleri ve trigger'ların ürettiği son sistem hareketleri yer alır.
+*Açıklama:* Toplam eser ve nüsha, raftaki nüsha, aktif üye, ödünçteki kitap (iade süresi geçenlerin sayısı kartın alt satırında), ödenmemiş ceza ve bekleyen rezervasyon sayılarını gösterir. Altında şube bazlı envanter, son ödünç işlemleri ve trigger'ların ürettiği son sistem hareketleri yer alır.
 
 **4. Kitap Kataloğu ve Nüshalar (CRUD + Zayıf Varlık):**
 ![Şekil 2.4: Kitap Kataloğu ve Nüshalar](rapor_gorselleri/ekran04_katalog_ve_nushalar.png)
@@ -141,7 +144,7 @@ Aşağıda uygulamanın temel ekran görüntüleri ve açıklamaları yer almakt
 - üst/alt kategoriler,
 - en çok ödünç alınan ve en beğenilen kitaplar.
 
-Alt panelde trigger'ların `sistem_loglari` tablosuna yazdığı `INSERT`, `UPDATE` ve `DELETE` kayıtları listelenir.
+Rapor butonları kullanıcının rolüne göre gösterilir; görevlinin göremediği personel raporu çubukta boşluk bırakmaz. Yöneticiye özel **Tablo Seçimi** alanından 19 tablonun ham içeriği açılabilir. Alt panelde trigger'ların `sistem_loglari` tablosuna yazdığı `INSERT`, `UPDATE` ve `DELETE` kayıtları listelenir.
 
 **9. Okuyucu Üye – Panelim:**
 ![Şekil 2.9: Üye Paneli](rapor_gorselleri/ekran09_uye_paneli.png)
@@ -630,22 +633,40 @@ CREATE TABLE yorum_engelleri (
 | :--- | ---: |
 | Kullanıcı rolü | 3 |
 | Üyelik türü | 4 |
-| Kullanıcı (şifreler SHA-256 özetiyle) | 7 |
+| Kullanıcı (şifreler SHA-256 özetiyle) | 16 |
 | Kütüphane şubesi | 3 |
-| Üye | 4 |
-| Personel | 3 |
-| Kategori | 5 |
-| Yayınevi | 4 |
-| Yazar | 6 |
-| Kitap | 6 |
-| Kitap–yazar eşleşmesi | 7 |
-| Fiziksel nüsha | 11 |
-| Ödünç işlemi | 5 |
-| Rezervasyon | 3 |
-| Kitap yorumu | 5 |
-| Yorum oyu | 12 |
+| Üye (1'i pasif hesap) | 12 |
+| Personel (her şubede en az bir görevli) | 4 |
+| Kategori | 11 |
+| Yayınevi | 8 |
+| Yazar | 44 |
+| Kitap (5'inin henüz nüshası yok) | 56 |
+| Kitap–yazar eşleşmesi | 61 |
+| Fiziksel nüsha (5'i bakımda, 2'si kayıp) | 91 |
+| Ödünç işlemi (24 iade edilmiş, 22 ödünçte, 4 gecikmiş) | 50 |
+| Gecikme cezası (3 ödenmiş, 3 ödenmemiş) | 6 |
+| Rezervasyon | 12 |
+| Kitap yorumu | 21 |
+| Yorum oyu | 48 |
+| Yorum engeli | 1 |
 
-Ödünç kayıtlarından biri 6 gün gecikmeli iade edildiği için trigger 30 TL'lik bir gecikme cezası kaydını kendiliğinden üretir. Stok sayıları, beğeni sayaçları ve denetim logları da trigger'lar tarafından hesaplanır. Tüm demo hesapların şifresi `123456`'dır. Yeni oluşturulan hesaplarda ise en az 8 karakterli, harf ve rakam içeren şifre zorunludur.
+Gecikmeli iade edilen ödünç kayıtları için ceza kayıtlarını trigger kendiliğinden üretir; ödenmiş cezalarda tahsil eden görevli ve ödeme tarihi tutulur. Stok sayıları, üyelerin aktif ödünç sayıları ve borçları, beğeni sayaçları ve denetim logları da trigger'lar tarafından hesaplanır. Tarihler kurulum gününe göre (`CURRENT_DATE` temelli) üretildiğinden betik hangi gün çalıştırılırsa çalıştırılsın gecikmiş, bugün ve yarın iade edilecek ödünçler bulunur. Tüm demo hesapların şifresi `123456`'dır. Yeni oluşturulan hesaplarda ise en az 8 karakterli, harf ve rakam içeren şifre zorunludur.
+
+**Sunumda gösterilebilecek hazır senaryolar:**
+
+| Senaryo | Örnek veri |
+| :--- | :--- |
+| Gecikmiş ödünç ve tahmini ceza | Emre Doğan (`uye9`) ve Mehmet Koç (`uye5`) üzerindeki gecikmiş kitaplar; gecikmiş kitabı olan üyeye yeni kitap verilmez |
+| Gecikmeli iade ve otomatik ceza | Gecikmiş bir kitabın iadesi alındığında gecikme gününe göre 5 TL/gün ceza yazılır |
+| Ceza tahsilatı ve borç engeli | Burak Şahin (30 TL), Mehmet Koç (20 TL) ve Gizem Polat (5 TL) ödenmemiş cezaları; borçlu üye ödünç ve rezervasyon yapamaz |
+| Rezervasyon sırası | *1984*, *Küçük Prens* ve *Sefiller* için bekleyen sıralar; iade edilen nüsha sıradaki üyeye ayrılır ve başkasına verilmez |
+| Süre uzatma | Kitabı bekleyen üye varken uzatma reddedilir; daha önce uzatılmış ödünçler de veride yer alır |
+| Nüsha durumları | Bakımdaki ve kayıp nüshalar, nüshası hiç olmayan 5 kitap (rezervasyon yapılamaz, nüsha eklenebilir) ve farklı kondisyonlar (Yeni, İyi, Orta, Yıpranmış) |
+| Üyelik türleri ve limitler | Standart, Öğrenci, Akademisyen ve VIP üyeler; pasif hesap (`uye10`) giriş yapamaz |
+| Yorum ve moderasyon | 21 yorum ve 48 oy; Mehmet Koç yorum bölümünden geçici olarak engellidir |
+| Şubeler ve görevliler | Her şubede bir görevli; *Çankaya Araştırma Kütüphanesi* görevlisi Hakan Yurt (`personel3`) |
+
+**Test ve Doğrulama:** Uygulamanın veritabanı katmanı, gerçek PostgreSQL veritabanı ve çevrimdışı mod üzerinde 108 adımlık otomatik bir senaryo testiyle denenmiştir. Testler kayıt olma, kimlik doğrulama, ödünç verme, iade, gecikme cezası, tahsilat, süre uzatma, rezervasyon sırası, yorum, oylama, moderasyon, yorum engeli, nüsha ve kitap işlemleri ile kullanıcıya gösterilen mesajların sadeliğini kapsar ve iki modda da tamamı başarılıdır. Ayrıca kurulum sonrası verinin tutarlılığı SQL sorgularıyla kontrol edilmiştir: ödünçteki nüsha sayısı aktif ödünç sayısına eşittir, hiçbir üye limitini aşmaz, rafta nüshası olan kitap için bekleyen rezervasyon ve aynı nüshada çakışan ödünç yoktur. Çevrimdışı modda üretilen veri PostgreSQL verisiyle alan alan karşılaştırılmış ve birebir aynı bulunmuştur.
 
 ---
 

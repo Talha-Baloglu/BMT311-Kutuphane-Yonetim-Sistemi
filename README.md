@@ -21,6 +21,8 @@
 - **Ödünç kuralları veritabanında:** üyelik türüne göre limit ve süre, borçlu veya gecikmiş kitabı olan üyeye ödünç verilmemesi, rezervasyon sırası önceliği, tek seferlik süre uzatma.
 - **Trigger'lar:** stok ve şube sayaçları, otomatik gecikme cezası (5 TL/gün), üye borç bakiyesi, yorum beğeni sayaçları ve değişen alanları kaydeden denetim logu.
 - **Kitap yorumları:** üye yalnızca ödünç aldığı kitaba, kendi adına ve kitap başına bir yorum yazar; kendi yorumunu oylayamaz; görevliler uygunsuz yorumları kaldırır ve yorum yazan üyeyi yorum bölümünden geçici (1–365 gün) veya kalıcı olarak engelleyebilir (engel geçmişi `yorum_engelleri` tablosunda tutulur).
+- **Arayüz:** giriş, kayıt ve ana ekranlarda ortak açık/koyu tema; kullanıcıya teknik ifade içermeyen, kişi ve kitap adlarıyla yazılmış bilgi mesajları.
+- **Hazır demo verisi:** 56 kitap, 91 nüsha (bakımda ve kayıp nüshalar dahil), 12 üye, 50 ödünç işlemi (gecikmiş, bugün/yarın iade edilecek, uzatılmış), ödenmiş ve ödenmemiş cezalar, rezervasyon sıraları, 21 yorum ve bir yorum engeli. Tarihler kurulum gününe göre üretilir.
 
 ## Kurulum ve Çalıştırma
 
@@ -41,5 +43,7 @@ PostgreSQL'e ulaşılamazsa uygulama aynı kurallarla çevrimdışı modda (yere
 | `admin` | Kemal Öztürk | Yönetici |
 | `personel1` | Zeynep Kaya | Kütüphane Görevlisi |
 | `uye1` | Ahmet Yılmaz | Okuyucu Üye |
+
+Diğer hesaplar: `personel2`, `personel3` (görevli); `uye2` … `uye12` (okuyucu, `uye10` pasif).
 
 Yeni hesaplarda şifre en az 8 karakter olmalı ve harf + rakam içermelidir.

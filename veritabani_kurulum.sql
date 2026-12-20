@@ -3,7 +3,7 @@
 -- BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ DÖNEM PROJESİ
 -- PROJE KONUSU : KÜTÜPHANE YÖNETİM SİSTEMİ
 -- VERİTABANI   : PostgreSQL 16 (pgAdmin 4 Uyumlu)
--- SÜRÜM        : 2.1 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, yorum engelleme, iş kuralları)
+-- SÜRÜM        : 2.1 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, yorum engelleme, iş kuralları, genişletilmiş demo verileri)
 -- =============================================================================
 
 SET client_encoding = 'UTF8';
@@ -720,7 +720,7 @@ BEGIN
     WHERE u.uye_id = p_uye_id;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Belirtilen üye (ID: %) bulunamadı!', p_uye_id;
+        RAISE EXCEPTION 'Üye kaydı bulunamadı.';
     END IF;
     IF NOT v_hesap_aktif THEN
         RAISE EXCEPTION 'Üyelik hesabı pasif durumda olduğu için ödünç verilemez.';
@@ -750,10 +750,10 @@ BEGIN
     FOR UPDATE; -- Eşzamanlı iki ödünç işleminin aynı nüshayı almasını engeller (satır kilidi)
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Kitap nüshası (Kitap ID: %, Nüsha No: %) bulunamadı!', p_kitap_id, p_kopya_no;
+        RAISE EXCEPTION 'Seçilen kitap nüshası bulunamadı.';
     END IF;
     IF v_kopya_durumu <> 'Rafta' THEN
-        RAISE EXCEPTION 'Seçilen nüsha şu anda rafta değil (Durum: %)!', v_kopya_durumu;
+        RAISE EXCEPTION 'Seçilen nüsha şu anda rafta değil (Durum: %).', v_kopya_durumu;
     END IF;
 
     -- Rezervasyon sırası kontrolü
@@ -768,7 +768,7 @@ BEGIN
 
     SELECT mevcut_adet INTO v_rafta FROM kitaplar WHERE kitap_id = p_kitap_id;
     IF v_oncelikli_talep >= v_rafta THEN
-        RAISE EXCEPTION 'Raftaki nüsha(lar) rezervasyon sırasında bekleyen % üyeye ayrılmıştır.', v_oncelikli_talep;
+        RAISE EXCEPTION 'Raftaki nüshalar, bu kitabı daha önce rezerve eden % üye için ayrılmıştır.', v_oncelikli_talep;
     END IF;
 
     INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
@@ -801,10 +801,10 @@ BEGIN
     FOR UPDATE;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Ödünç kaydı (ID: %) bulunamadı!', p_odunc_id;
+        RAISE EXCEPTION 'Ödünç kaydı bulunamadı.';
     END IF;
     IF v_durum = 'İade Edildi' THEN
-        RAISE EXCEPTION 'Bu ödünç kaydı zaten iade edilmiş!';
+        RAISE EXCEPTION 'Bu kitap zaten iade alınmış.';
     END IF;
 
     UPDATE odunc_islemleri
@@ -835,7 +835,7 @@ BEGIN
     WHERE ceza_id = p_ceza_id AND odeme_durumu = FALSE;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Ödenmemiş ceza kaydı (ID: %) bulunamadı!', p_ceza_id;
+        RAISE EXCEPTION 'Tahsil edilecek ödenmemiş bir ceza bulunamadı.';
     END IF;
 END;
 $$;
@@ -915,7 +915,7 @@ BEGIN
         RAISE EXCEPTION 'Bu ödünç işleminin süresi daha önce uzatılmış. Bir ödünç yalnızca bir kez uzatılabilir.';
     END IF;
     IF EXISTS (SELECT 1 FROM rezervasyonlar WHERE kitap_id = v_kayit.kitap_id AND rezervasyon_durumu = 'Beklemede') THEN
-        RAISE EXCEPTION 'Bu kitabı bekleyen başka üyeler (rezervasyon) olduğu için süre uzatılamaz.';
+        RAISE EXCEPTION 'Bu kitabı sırada bekleyen başka üyeler olduğu için süre uzatılamaz.';
     END IF;
 
     SELECT t.odunc_suresi_gun, u.toplam_ceza_borcu INTO v_sure_gun, v_borc
@@ -952,7 +952,7 @@ BEGIN
     FROM uyeler u JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
     WHERE u.uye_id = p_uye_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Üye bulunamadı!';
+        RAISE EXCEPTION 'Üye kaydı bulunamadı.';
     END IF;
     IF NOT v_hesap_aktif THEN
         RAISE EXCEPTION 'Pasif hesaplar rezervasyon yapamaz.';
@@ -963,7 +963,7 @@ BEGIN
 
     SELECT toplam_adet, mevcut_adet INTO v_toplam, v_rafta FROM kitaplar WHERE kitap_id = p_kitap_id;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Kitap bulunamadı!';
+        RAISE EXCEPTION 'Kitap bulunamadı.';
     END IF;
     IF v_toplam = 0 THEN
         RAISE EXCEPTION 'Bu kitabın kütüphanede kullanılabilir nüshası yok.';
@@ -1232,11 +1232,11 @@ UPDATE odunc_islemleri
 SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 22, odunc_durumu = 'İade Edildi'
 WHERE odunc_id = 5;
 
--- 14) Rezervasyonlar (Kürk Mantolu Madonna'nın tek nüshası ödünçte -> 2 kişilik bekleme sırası)
+-- 14) Rezervasyonlar (Kürk Mantolu Madonna'nın tek nüshası ödünçte -> 2 kişilik bekleme sırası; Burak Şahin talebini iptal etti)
 INSERT INTO rezervasyonlar (uye_id, kitap_id, talep_tarihi, gecerlilik_bitis_tarihi, rezervasyon_durumu) VALUES
 (2, 5, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_DATE + 7, 'Beklemede'),
 (1, 5, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_DATE + 7, 'Beklemede'),
-(3, 2, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_DATE - 2, 'Tamamlandı');
+(3, 5, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_DATE + 3, 'İptal Edildi');
 
 -- 15) Kitap yorumları (her biri, yorumu yazan üyenin ödünç geçmişindeki bir kitaba aittir)
 INSERT INTO kitap_yorumlari (kitap_id, uye_id, puan, yorum_metni, yorum_tarihi) VALUES
@@ -1253,3 +1253,465 @@ INSERT INTO yorum_oylari (yorum_id, uye_id, begendi_mi) VALUES
 (3, 1, TRUE), (3, 2, TRUE), (3, 4, FALSE),
 (4, 1, TRUE), (4, 2, FALSE),
 (5, 2, TRUE), (5, 4, TRUE);
+
+-- >>> GENİŞLETİLMİŞ DEMO VERİLERİ (sunum için) — demo_veri_uret.py ile üretilmiştir
+-- 50 ek kitap, 8 ek üye, 1 ek görevli; ödünç / iade / gecikme / ceza / rezervasyon / yorum örnekleri.
+-- Tarihler CURRENT_DATE'e göre görelidir: gecikmeler ve yaklaşan iade tarihleri her kurulumda güncel kalır.
+
+-- 17) Ek kategoriler, yayınevleri ve yazarlar
+INSERT INTO kategoriler (ust_kategori_id, kategori_adi, raf_kodu, aciklama) VALUES
+(1, 'Yapay Zeka ve Veri Bilimi', 'RAF-A1-03', 'Makine öğrenmesi, derin öğrenme ve veri analitiği eserleri'),
+(1, 'Bilgisayar Ağları ve İşletim Sistemleri', 'RAF-A1-04', 'Ağ protokolleri, işletim sistemleri ve dağıtık sistemler'),
+(4, 'Türk Romanı ve Öyküsü', 'RAF-B1-01', 'Cumhuriyet dönemi ve modern Türk edebiyatı'),
+(4, 'Dünya Klasikleri', 'RAF-B1-02', 'Çeviri dünya edebiyatı klasikleri'),
+(NULL, 'Tarih', 'RAF-D1', 'Türk ve dünya tarihi, medeniyet tarihi eserleri'),
+(5, 'Popüler Bilim', 'RAF-C1-01', 'Fizik, astronomi ve biyoloji üzerine popüler bilim eserleri');
+INSERT INTO yayinevleri (yayinevi_adi, iletisim_tel, eposta, merkez_sehir, web_sitesi) VALUES
+('Yapı Kredi Yayınları', '02122931080', 'iletisim@ykykultur.com.tr', 'İstanbul', 'kitap.ykykultur.com.tr'),
+('Can Yayınları', '02122529675', 'info@canyayinlari.com', 'İstanbul', 'www.canyayinlari.com'),
+('İletişim Yayınları', '02125162260', 'iletisim@iletisim.com.tr', 'İstanbul', 'www.iletisim.com.tr'),
+('Pearson Education', '00442070102000', 'contact@pearson.com', 'Londra', 'www.pearson.com');
+INSERT INTO yazarlar (yazar_ad, yazar_soyad, ulke, dogum_yili, biyografi) VALUES
+('Orhan', 'Pamuk', 'Türkiye', 1952, '2006 Nobel Edebiyat Ödülü sahibi romancı.'),
+('Ahmet Hamdi', 'Tanpınar', 'Türkiye', 1901, 'Şair, romancı ve edebiyat tarihçisi.'),
+('Oğuz', 'Atay', 'Türkiye', 1934, 'Türk edebiyatında postmodern romanın öncüsü.'),
+('Halide Edib', 'Adıvar', 'Türkiye', 1884, 'Romancı, akademisyen ve Kurtuluş Savaşı''nın önemli isimlerinden.'),
+('Reşat Nuri', 'Güntekin', 'Türkiye', 1889, 'Çalıkuşu ile tanınan romancı ve oyun yazarı.'),
+('Sait Faik', 'Abasıyanık', 'Türkiye', 1906, 'Modern Türk öykücülüğünün kurucularından.'),
+('Nazım', 'Hikmet', 'Türkiye', 1902, 'Serbest nazmın Türk şiirindeki en güçlü temsilcisi.'),
+('Peyami', 'Safa', 'Türkiye', 1899, 'Psikolojik romanın önemli Türk temsilcilerinden.'),
+('Fyodor', 'Dostoyevski', 'Rusya', 1821, 'Suç ve Ceza ile Karamazov Kardeşler''in yazarı.'),
+('Lev', 'Tolstoy', 'Rusya', 1828, 'Savaş ve Barış ile Anna Karenina''nın yazarı.'),
+('George', 'Orwell', 'İngiltere', 1903, '1984 ve Hayvan Çiftliği ile tanınan yazar.'),
+('Victor', 'Hugo', 'Fransa', 1802, 'Fransız romantizminin önde gelen yazarı.'),
+('Franz', 'Kafka', 'Çekya', 1883, 'Dönüşüm ve Dava''nın yazarı.'),
+('Albert', 'Camus', 'Fransa', 1913, '1957 Nobel Edebiyat Ödülü sahibi yazar ve düşünür.'),
+('Jules', 'Verne', 'Fransa', 1828, 'Bilimkurgu edebiyatının öncülerinden.'),
+('Miguel de', 'Cervantes', 'İspanya', 1547, 'Don Kişot''un yazarı.'),
+('Antoine de', 'Saint-Exupéry', 'Fransa', 1900, 'Küçük Prens''in yazarı ve pilot.'),
+('Stefan', 'Zweig', 'Avusturya', 1881, 'Novella ve biyografi ustası.'),
+('Robert C.', 'Martin', 'ABD', 1952, 'Clean Code ve Clean Architecture kitaplarının yazarı.'),
+('Thomas H.', 'Cormen', 'ABD', 1956, 'Introduction to Algorithms kitabının başyazarı.'),
+('Charles E.', 'Leiserson', 'ABD', 1953, 'MIT bilgisayar bilimleri profesörü.'),
+('Andrew S.', 'Tanenbaum', 'Hollanda', 1944, 'Bilgisayar ağları ve işletim sistemleri kitaplarının yazarı.'),
+('Stuart', 'Russell', 'İngiltere', 1962, 'UC Berkeley yapay zeka profesörü.'),
+('Peter', 'Norvig', 'ABD', 1956, 'Yapay zeka araştırmacısı ve yazar.'),
+('Abraham', 'Silberschatz', 'ABD', 1952, 'Veritabanı ve işletim sistemleri kitaplarının yazarı.'),
+('Ian', 'Goodfellow', 'ABD', 1985, 'Üretici çekişmeli ağların (GAN) geliştiricisi.'),
+('Erich', 'Gamma', 'İsviçre', 1961, 'Tasarım kalıpları kitabının yazarlarından (Gang of Four).'),
+('Martin', 'Fowler', 'İngiltere', 1963, 'Yazılım mimarisi ve yeniden düzenleme uzmanı.'),
+('Stephen', 'Hawking', 'İngiltere', 1942, 'Teorik fizikçi ve kozmolog.'),
+('Carl', 'Sagan', 'ABD', 1934, 'Astronom ve bilim iletişimcisi.'),
+('Yuval Noah', 'Harari', 'İsrail', 1976, 'Tarihçi, Sapiens kitabının yazarı.'),
+('İlber', 'Ortaylı', 'Türkiye', 1947, 'Osmanlı tarihi alanında tanınan tarihçi.'),
+('Halil', 'İnalcık', 'Türkiye', 1916, 'Osmanlı tarihçiliğinin öncü ismi.'),
+('Jared', 'Diamond', 'ABD', 1937, 'Coğrafyacı ve tarihçi, Pulitzer ödüllü yazar.'),
+('Bertrand', 'Russell', 'İngiltere', 1872, 'Filozof, mantıkçı, 1950 Nobel Edebiyat Ödülü sahibi.'),
+('Thomas', 'Kuhn', 'ABD', 1922, 'Bilim tarihçisi ve felsefecisi.'),
+('Albert', 'Einstein', 'Almanya', 1879, 'Görelilik kuramının kurucusu, 1921 Nobel Fizik Ödülü sahibi.'),
+('Douglas', 'Hofstadter', 'ABD', 1945, 'Bilişsel bilimci, Gödel, Escher, Bach kitabının yazarı.');
+
+-- 18) Ek kullanıcılar (şifre: 123456), görevli ve üyeler — Deniz Aksoy'un hesabı pasiftir
+INSERT INTO kullanicilar (rol_id, kullanici_adi, sifre_hash, ad, soyad, tc_kimlik_no, eposta, telefon, kayit_tarihi, aktif_mi) VALUES
+(2, 'personel3', fn_sifre_hash('personel3', '123456'), 'Hakan', 'Yurt', '29384756102', 'hakan.yurt@kutuphane.edu.tr', '05375556644', CURRENT_TIMESTAMP - INTERVAL '9 months', TRUE),
+(3, 'uye5', fn_sifre_hash('uye5', '123456'), 'Mehmet', 'Koç', '18273645901', 'mehmet.koc@gmail.com', '05301112244', CURRENT_TIMESTAMP - INTERVAL '8 months', TRUE),
+(3, 'uye6', fn_sifre_hash('uye6', '123456'), 'Zehra', 'Arslan', '28374659012', 'zehra.arslan@ogrenci.gazi.edu.tr', '05312223355', CURRENT_TIMESTAMP - INTERVAL '7 months', TRUE),
+(3, 'uye7', fn_sifre_hash('uye7', '123456'), 'Can', 'Yıldız', '38475960123', 'can.yildiz@outlook.com', '05323334466', CURRENT_TIMESTAMP - INTERVAL '12 months', TRUE),
+(3, 'uye8', fn_sifre_hash('uye8', '123456'), 'Ayşe', 'Kılıç', '48576071234', 'ayse.kilic@gazi.edu.tr', '05334445577', CURRENT_TIMESTAMP - INTERVAL '11 months', TRUE),
+(3, 'uye9', fn_sifre_hash('uye9', '123456'), 'Emre', 'Doğan', '58677182345', 'emre.dogan@ogrenci.gazi.edu.tr', '05345556688', CURRENT_TIMESTAMP - INTERVAL '6 months', TRUE),
+(3, 'uye10', fn_sifre_hash('uye10', '123456'), 'Deniz', 'Aksoy', '68778293456', 'deniz.aksoy@gmail.com', '05356667799', CURRENT_TIMESTAMP - INTERVAL '14 months', FALSE),
+(3, 'uye11', fn_sifre_hash('uye11', '123456'), 'Gizem', 'Polat', '78879304567', 'gizem.polat@ogrenci.gazi.edu.tr', '05367778800', CURRENT_TIMESTAMP - INTERVAL '3 months', TRUE),
+(3, 'uye12', fn_sifre_hash('uye12', '123456'), 'Oğuz', 'Şen', '88970415678', 'oguz.sen@gazi.edu.tr', '05378889911', CURRENT_TIMESTAMP - INTERVAL '10 months', TRUE);
+INSERT INTO personeller (kullanici_id, sube_id, yonetici_id, sicil_no, unvan, maas, ise_giris_tarihi) VALUES
+(8, 3, 1, 'PER-1004', 'Kütüphane Memuru', 37000.00, '2025-02-03');
+INSERT INTO uyeler (kullanici_id, uyelik_no, dogum_tarihi, adres_il, adres_ilce, adres_detay, uyelik_tipi) VALUES
+(9, 'UYE-2026-005', '1995-06-12', 'Ankara', 'Çankaya', 'Kavaklıdere Mah. Tunalı Hilmi Cad. No:61/5', 'Standart'),
+(10, 'UYE-2026-006', '2005-02-17', 'Ankara', 'Yenimahalle', 'Demetevler 4. Cad. No:23/7', 'Öğrenci'),
+(11, 'UYE-2026-007', '1979-09-30', 'Ankara', 'Çankaya', 'Gaziosmanpaşa Mah. Filistin Cad. No:14', 'VIP'),
+(12, 'UYE-2026-008', '1984-12-05', 'Ankara', 'Etimesgut', 'Eryaman 3. Etap Mimoza Sok. No:8/12', 'Akademisyen'),
+(13, 'UYE-2026-009', '2003-07-21', 'Ankara', 'Keçiören', 'Kalaba Mah. Yükseltepe Sok. No:5/3', 'Öğrenci'),
+(14, 'UYE-2026-010', '1990-03-08', 'Ankara', 'Mamak', 'Abidinpaşa Mah. Tıp Fakültesi Cad. No:77/2', 'Standart'),
+(15, 'UYE-2026-011', '2004-11-14', 'Ankara', 'Yenimahalle', 'Batıkent Bulvarı No:112/9', 'Öğrenci'),
+(16, 'UYE-2026-012', '1976-05-25', 'Ankara', 'Çankaya', 'Ümitköy Mah. 2432. Cad. No:6', 'Akademisyen');
+
+-- 19) 50 ek kitap ve yazar eşleşmeleri
+INSERT INTO kitaplar (isbn, kitap_adi, kategori_id, yayinevi_id, sube_id, basim_yili, sayfa_sayisi, dil) VALUES
+('978-605-433-007-2', 'Veritabanı Sistem Kavramları', 2, 1, 1, 2020, 1376, 'Türkçe'),
+('978-605-352-008-5', 'Temiz Kod: Çevik Yazılım Ustalığı', 3, 2, 2, 2021, 464, 'Türkçe'),
+('978-605-271-009-8', 'Algoritmalara Giriş', 3, 1, 2, 2022, 1312, 'Türkçe'),
+('978-605-190-010-0', 'Bilgisayar Ağları', 7, 1, 2, 2021, 960, 'Türkçe'),
+('978-605-109-011-5', 'Modern İşletim Sistemleri', 7, 1, 2, 2019, 1136, 'Türkçe'),
+('978-605-028-012-8', 'İşletim Sistemi Kavramları', 7, 2, 1, 2020, 944, 'Türkçe'),
+('978-605-947-013-1', 'Yapay Zeka: Modern Bir Yaklaşım', 6, 1, 2, 2023, 1152, 'Türkçe'),
+('978-605-866-014-4', 'Derin Öğrenme', 6, 2, 2, 2022, 800, 'Türkçe'),
+('978-605-785-015-7', 'Tasarım Kalıpları: Yeniden Kullanılabilir Nesne Yönelimli Yazılım', 3, 2, 2, 2018, 416, 'Türkçe'),
+('978-605-704-016-9', 'Yeniden Düzenleme: Mevcut Kodun Tasarımını İyileştirmek', 3, 2, 1, 2021, 448, 'Türkçe'),
+('978-605-623-017-2', 'Fundamentals of Database Systems (7th Edition)', 2, 8, 3, 2016, 1272, 'İngilizce'),
+('978-605-542-018-5', 'Database Systems: A Practical Approach (6th Edition)', 2, 8, 3, 2015, 1440, 'İngilizce'),
+('978-605-461-019-8', 'Artificial Intelligence: A Modern Approach (4th Edition)', 6, 8, 3, 2020, 1136, 'İngilizce'),
+('978-605-380-020-0', 'Clean Architecture', 3, 8, 3, 2017, 432, 'İngilizce'),
+('978-605-299-021-6', 'Saatleri Ayarlama Enstitüsü', 8, 5, 1, 2021, 382, 'Türkçe'),
+('978-605-218-022-8', 'Huzur', 8, 5, 1, 2020, 448, 'Türkçe'),
+('978-605-137-023-1', 'Tutunamayanlar', 8, 7, 2, 2019, 724, 'Türkçe'),
+('978-605-056-024-4', 'Tehlikeli Oyunlar', 8, 7, 1, 2018, 488, 'Türkçe'),
+('978-605-975-025-7', 'Sinekli Bakkal', 8, 6, 1, 2020, 416, 'Türkçe'),
+('978-605-894-026-0', 'Çalıkuşu', 8, 3, 2, 2021, 544, 'Türkçe'),
+('978-605-813-027-2', 'Semaver', 8, 5, 3, 2019, 112, 'Türkçe'),
+('978-605-732-028-5', 'Memleketimden İnsan Manzaraları', 8, 5, 1, 2022, 576, 'Türkçe'),
+('978-605-651-029-8', 'Kuyucaklı Yusuf', 8, 5, 2, 2021, 224, 'Türkçe'),
+('978-605-570-030-0', 'İçimizdeki Şeytan', 8, 5, 1, 2020, 248, 'Türkçe'),
+('978-605-489-031-6', 'Kar', 8, 5, 3, 2018, 432, 'Türkçe'),
+('978-605-408-032-8', 'Benim Adım Kırmızı', 8, 5, 1, 2019, 472, 'Türkçe'),
+('978-605-327-033-1', 'Dokuzuncu Hariciye Koğuşu', 8, 3, 2, 2020, 96, 'Türkçe'),
+('978-605-246-034-4', 'Yer Demir Gök Bakır', 8, 5, 3, 2018, 400, 'Türkçe'),
+('978-605-165-035-7', 'Suç ve Ceza', 9, 3, 1, 2021, 704, 'Türkçe'),
+('978-605-084-036-0', 'Karamazov Kardeşler', 9, 3, 3, 2020, 1064, 'Türkçe'),
+('978-605-003-037-2', 'Anna Karenina', 9, 3, 2, 2019, 912, 'Türkçe'),
+('978-605-922-038-5', '1984', 9, 6, 1, 2022, 352, 'Türkçe'),
+('978-605-841-039-8', 'Hayvan Çiftliği', 9, 6, 2, 2021, 152, 'Türkçe'),
+('978-605-760-040-0', 'Sefiller', 9, 3, 1, 2020, 1724, 'Türkçe'),
+('978-605-679-041-6', 'Dönüşüm', 9, 3, 2, 2022, 80, 'Türkçe'),
+('978-605-598-042-9', 'Yabancı', 9, 6, 1, 2021, 112, 'Türkçe'),
+('978-605-517-043-1', 'Denizler Altında Yirmi Bin Fersah', 9, 3, 3, 2019, 472, 'Türkçe'),
+('978-605-436-044-4', 'Don Kişot', 9, 5, 3, 2017, 1096, 'Türkçe'),
+('978-605-355-045-7', 'Küçük Prens', 9, 6, 1, 2023, 112, 'Türkçe'),
+('978-605-274-046-0', 'Satranç', 9, 3, 2, 2022, 80, 'Türkçe'),
+('978-605-193-047-3', 'Zamanın Kısa Tarihi', 11, 6, 3, 2021, 248, 'Türkçe'),
+('978-605-112-048-5', 'Kozmos', 11, 4, 3, 2020, 488, 'Türkçe'),
+('978-605-031-049-8', 'Sapiens: İnsan Türünün Kısa Bir Tarihi', 10, 6, 1, 2022, 412, 'Türkçe'),
+('978-605-950-050-0', 'Osmanlı''yı Yeniden Keşfetmek', 10, 7, 3, 2019, 304, 'Türkçe'),
+('978-605-869-051-6', 'Osmanlı İmparatorluğu Klasik Çağ (1300-1600)', 10, 5, 3, 2018, 368, 'Türkçe'),
+('978-605-788-052-9', 'Tüfek, Mikrop ve Çelik', 10, 4, 2, 2020, 592, 'Türkçe'),
+('978-605-707-053-1', 'Batı Felsefesi Tarihi', 5, 3, 3, 2019, 896, 'Türkçe'),
+('978-605-626-054-4', 'Bilimsel Devrimlerin Yapısı', 5, 6, 1, 2021, 280, 'Türkçe'),
+('978-605-545-055-7', 'Görelilik: Özel ve Genel Kuram', 11, 4, 2, 2018, 176, 'Türkçe'),
+('978-605-464-056-0', 'Gödel, Escher, Bach: Bir Ebedi Gökçe Örgü', 5, 4, 3, 2017, 824, 'Türkçe');
+INSERT INTO kitap_yazarlari (kitap_id, yazar_id, yazar_sirasi, katki_rolu) VALUES
+(7, 31, 1, 'Ana Yazar'),
+(8, 25, 1, 'Ana Yazar'),
+(9, 26, 1, 'Baş Yazar'),
+(9, 27, 2, 'Ortak Yazar'),
+(10, 28, 1, 'Ana Yazar'),
+(11, 28, 1, 'Ana Yazar'),
+(12, 31, 1, 'Ana Yazar'),
+(13, 29, 1, 'Baş Yazar'),
+(13, 30, 2, 'Ortak Yazar'),
+(14, 32, 1, 'Ana Yazar'),
+(15, 33, 1, 'Ana Yazar'),
+(16, 34, 1, 'Ana Yazar'),
+(17, 1, 1, 'Baş Yazar'),
+(17, 2, 2, 'Ortak Yazar'),
+(18, 3, 1, 'Ana Yazar'),
+(19, 29, 1, 'Baş Yazar'),
+(19, 30, 2, 'Ortak Yazar'),
+(20, 25, 1, 'Ana Yazar'),
+(21, 8, 1, 'Ana Yazar'),
+(22, 8, 1, 'Ana Yazar'),
+(23, 9, 1, 'Ana Yazar'),
+(24, 9, 1, 'Ana Yazar'),
+(25, 10, 1, 'Ana Yazar'),
+(26, 11, 1, 'Ana Yazar'),
+(27, 12, 1, 'Ana Yazar'),
+(28, 13, 1, 'Ana Yazar'),
+(29, 5, 1, 'Ana Yazar'),
+(30, 5, 1, 'Ana Yazar'),
+(31, 7, 1, 'Ana Yazar'),
+(32, 7, 1, 'Ana Yazar'),
+(33, 14, 1, 'Ana Yazar'),
+(34, 4, 1, 'Ana Yazar'),
+(35, 15, 1, 'Ana Yazar'),
+(36, 15, 1, 'Ana Yazar'),
+(37, 16, 1, 'Ana Yazar'),
+(38, 17, 1, 'Ana Yazar'),
+(39, 17, 1, 'Ana Yazar'),
+(40, 18, 1, 'Ana Yazar'),
+(41, 19, 1, 'Ana Yazar'),
+(42, 20, 1, 'Ana Yazar'),
+(43, 21, 1, 'Ana Yazar'),
+(44, 22, 1, 'Ana Yazar'),
+(45, 23, 1, 'Ana Yazar'),
+(46, 24, 1, 'Ana Yazar'),
+(47, 35, 1, 'Ana Yazar'),
+(48, 36, 1, 'Ana Yazar'),
+(49, 37, 1, 'Ana Yazar'),
+(50, 38, 1, 'Ana Yazar'),
+(51, 39, 1, 'Ana Yazar'),
+(52, 40, 1, 'Ana Yazar'),
+(53, 41, 1, 'Ana Yazar'),
+(54, 42, 1, 'Ana Yazar'),
+(55, 43, 1, 'Ana Yazar'),
+(56, 44, 1, 'Ana Yazar');
+
+-- 20) Nüshalar: farklı kondisyonlar; bakımda ve kayıp nüshalar; 5 kitabın henüz nüshası yok (temin bekleniyor)
+INSERT INTO kitap_kopyalari (kitap_id, kopya_no, barkod_no, kondisyon_durumu, kopya_durumu, raf_konumu) VALUES
+(7, 1, 'BRK-2026-0012', 'Yeni', 'Rafta', 'RAF-A1-01 / Sıra 8'),
+(7, 2, 'BRK-2026-0013', 'İyi', 'Rafta', 'RAF-A1-01 / Sıra 8'),
+(8, 1, 'BRK-2026-0014', 'İyi', 'Rafta', 'RAF-A1-02 / Sıra 9'),
+(8, 2, 'BRK-2026-0015', 'Orta', 'Rafta', 'RAF-A1-02 / Sıra 9'),
+(9, 1, 'BRK-2026-0016', 'Yeni', 'Rafta', 'RAF-A1-02 / Sıra 1'),
+(9, 2, 'BRK-2026-0017', 'İyi', 'Bakımda', 'RAF-A1-02 / Sıra 1'),
+(9, 3, 'BRK-2026-0018', 'İyi', 'Rafta', 'RAF-A1-02 / Sıra 1'),
+(10, 1, 'BRK-2026-0019', 'İyi', 'Rafta', 'RAF-A1-04 / Sıra 2'),
+(10, 2, 'BRK-2026-0020', 'İyi', 'Rafta', 'RAF-A1-04 / Sıra 2'),
+(11, 1, 'BRK-2026-0021', 'Yeni', 'Rafta', 'RAF-A1-04 / Sıra 3'),
+(11, 2, 'BRK-2026-0022', 'Orta', 'Rafta', 'RAF-A1-04 / Sıra 3'),
+(13, 1, 'BRK-2026-0023', 'Yeni', 'Rafta', 'RAF-A1-03 / Sıra 5'),
+(13, 2, 'BRK-2026-0024', 'İyi', 'Rafta', 'RAF-A1-03 / Sıra 5'),
+(14, 1, 'BRK-2026-0025', 'Yeni', 'Rafta', 'RAF-A1-03 / Sıra 6'),
+(14, 2, 'BRK-2026-0026', 'Yeni', 'Rafta', 'RAF-A1-03 / Sıra 6'),
+(15, 1, 'BRK-2026-0027', 'İyi', 'Rafta', 'RAF-A1-02 / Sıra 7'),
+(16, 1, 'BRK-2026-0028', 'Orta', 'Rafta', 'RAF-A1-02 / Sıra 8'),
+(16, 2, 'BRK-2026-0029', 'İyi', 'Rafta', 'RAF-A1-02 / Sıra 8'),
+(17, 1, 'BRK-2026-0030', 'İyi', 'Rafta', 'RAF-A1-01 / Sıra 9'),
+(17, 2, 'BRK-2026-0031', 'Orta', 'Rafta', 'RAF-A1-01 / Sıra 9'),
+(18, 1, 'BRK-2026-0032', 'İyi', 'Rafta', 'RAF-A1-01 / Sıra 1'),
+(19, 1, 'BRK-2026-0033', 'Yeni', 'Rafta', 'RAF-A1-03 / Sıra 2'),
+(21, 1, 'BRK-2026-0034', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 4'),
+(21, 2, 'BRK-2026-0035', 'Yıpranmış', 'Bakımda', 'RAF-B1-01 / Sıra 4'),
+(22, 1, 'BRK-2026-0036', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 5'),
+(22, 2, 'BRK-2026-0037', 'Orta', 'Rafta', 'RAF-B1-01 / Sıra 5'),
+(23, 1, 'BRK-2026-0038', 'Orta', 'Rafta', 'RAF-B1-01 / Sıra 6'),
+(23, 2, 'BRK-2026-0039', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 6'),
+(24, 1, 'BRK-2026-0040', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 7'),
+(25, 1, 'BRK-2026-0041', 'Yıpranmış', 'Rafta', 'RAF-B1-01 / Sıra 8'),
+(25, 2, 'BRK-2026-0042', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 8'),
+(26, 1, 'BRK-2026-0043', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 9'),
+(26, 2, 'BRK-2026-0044', 'Orta', 'Kayıp', 'RAF-B1-01 / Sıra 9'),
+(27, 1, 'BRK-2026-0045', 'Yeni', 'Rafta', 'RAF-B1-01 / Sıra 1'),
+(29, 1, 'BRK-2026-0046', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 3'),
+(29, 2, 'BRK-2026-0047', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 3'),
+(30, 1, 'BRK-2026-0048', 'Orta', 'Rafta', 'RAF-B1-01 / Sıra 4'),
+(30, 2, 'BRK-2026-0049', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 4'),
+(31, 1, 'BRK-2026-0050', 'Yeni', 'Rafta', 'RAF-B1-01 / Sıra 5'),
+(31, 2, 'BRK-2026-0051', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 5'),
+(32, 1, 'BRK-2026-0052', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 6'),
+(32, 2, 'BRK-2026-0053', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 6'),
+(32, 3, 'BRK-2026-0054', 'Orta', 'Rafta', 'RAF-B1-01 / Sıra 6'),
+(33, 1, 'BRK-2026-0055', 'Yıpranmış', 'Rafta', 'RAF-B1-01 / Sıra 7'),
+(34, 1, 'BRK-2026-0056', 'İyi', 'Rafta', 'RAF-B1-01 / Sıra 8'),
+(34, 2, 'BRK-2026-0057', 'Orta', 'Rafta', 'RAF-B1-01 / Sıra 8'),
+(35, 1, 'BRK-2026-0058', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 9'),
+(35, 2, 'BRK-2026-0059', 'Orta', 'Rafta', 'RAF-B1-02 / Sıra 9'),
+(35, 3, 'BRK-2026-0060', 'Yıpranmış', 'Bakımda', 'RAF-B1-02 / Sıra 9'),
+(36, 1, 'BRK-2026-0061', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 1'),
+(37, 1, 'BRK-2026-0062', 'Orta', 'Rafta', 'RAF-B1-02 / Sıra 2'),
+(37, 2, 'BRK-2026-0063', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 2'),
+(38, 1, 'BRK-2026-0064', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 3'),
+(38, 2, 'BRK-2026-0065', 'Orta', 'Rafta', 'RAF-B1-02 / Sıra 3'),
+(38, 3, 'BRK-2026-0066', 'İyi', 'Kayıp', 'RAF-B1-02 / Sıra 3'),
+(39, 1, 'BRK-2026-0067', 'Yeni', 'Rafta', 'RAF-B1-02 / Sıra 4'),
+(39, 2, 'BRK-2026-0068', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 4'),
+(40, 1, 'BRK-2026-0069', 'Yıpranmış', 'Bakımda', 'RAF-B1-02 / Sıra 5'),
+(41, 1, 'BRK-2026-0070', 'Orta', 'Rafta', 'RAF-B1-02 / Sıra 6'),
+(41, 2, 'BRK-2026-0071', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 6'),
+(42, 1, 'BRK-2026-0072', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 7'),
+(43, 1, 'BRK-2026-0073', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 8'),
+(43, 2, 'BRK-2026-0074', 'Orta', 'Rafta', 'RAF-B1-02 / Sıra 8'),
+(45, 1, 'BRK-2026-0075', 'Yeni', 'Rafta', 'RAF-B1-02 / Sıra 1'),
+(46, 1, 'BRK-2026-0076', 'İyi', 'Rafta', 'RAF-B1-02 / Sıra 2'),
+(47, 1, 'BRK-2026-0077', 'Yeni', 'Bakımda', 'RAF-C1-01 / Sıra 3'),
+(47, 2, 'BRK-2026-0078', 'İyi', 'Rafta', 'RAF-C1-01 / Sıra 3'),
+(48, 1, 'BRK-2026-0079', 'Yeni', 'Rafta', 'RAF-C1-01 / Sıra 4'),
+(48, 2, 'BRK-2026-0080', 'İyi', 'Rafta', 'RAF-C1-01 / Sıra 4'),
+(49, 1, 'BRK-2026-0081', 'Yeni', 'Rafta', 'RAF-D1 / Sıra 5'),
+(49, 2, 'BRK-2026-0082', 'İyi', 'Rafta', 'RAF-D1 / Sıra 5'),
+(50, 1, 'BRK-2026-0083', 'İyi', 'Rafta', 'RAF-D1 / Sıra 6'),
+(51, 1, 'BRK-2026-0084', 'İyi', 'Rafta', 'RAF-D1 / Sıra 7'),
+(51, 2, 'BRK-2026-0085', 'Yeni', 'Rafta', 'RAF-D1 / Sıra 7'),
+(52, 1, 'BRK-2026-0086', 'Orta', 'Rafta', 'RAF-D1 / Sıra 8'),
+(52, 2, 'BRK-2026-0087', 'İyi', 'Rafta', 'RAF-D1 / Sıra 8'),
+(53, 1, 'BRK-2026-0088', 'İyi', 'Rafta', 'RAF-C1 / Sıra 9'),
+(54, 1, 'BRK-2026-0089', 'Yeni', 'Rafta', 'RAF-C1 / Sıra 1'),
+(54, 2, 'BRK-2026-0090', 'İyi', 'Rafta', 'RAF-C1 / Sıra 1'),
+(55, 1, 'BRK-2026-0091', 'İyi', 'Rafta', 'RAF-C1-01 / Sıra 2');
+
+-- 21) Geçmiş ödünçler: zamanında ve gecikmeli iadeler (gecikmeli iadede cezayı trigger oluşturur)
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (6, 38, 1, 2, CURRENT_DATE - 100, CURRENT_DATE - 79, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 88, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 6 AND kitap_id = 38 AND odunc_tarihi = CURRENT_DATE - 100;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (2, 38, 2, 3, CURRENT_DATE - 95, CURRENT_DATE - 74, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 80, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 2 AND kitap_id = 38 AND odunc_tarihi = CURRENT_DATE - 95;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (10, 46, 1, 3, CURRENT_DATE - 90, CURRENT_DATE - 76, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 78, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 10 AND kitap_id = 46 AND odunc_tarihi = CURRENT_DATE - 90;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (9, 13, 1, 3, CURRENT_DATE - 110, CURRENT_DATE - 89, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 90, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 9 AND kitap_id = 13 AND odunc_tarihi = CURRENT_DATE - 110;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (6, 26, 1, 3, CURRENT_DATE - 80, CURRENT_DATE - 59, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 62, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 6 AND kitap_id = 26 AND odunc_tarihi = CURRENT_DATE - 80;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (9, 16, 1, 2, CURRENT_DATE - 70, CURRENT_DATE - 49, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 42, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 9 AND kitap_id = 16 AND odunc_tarihi = CURRENT_DATE - 70;
+UPDATE cezalar SET odeme_durumu = TRUE, odeme_tarihi = CURRENT_DATE - 42, tahsil_eden_personel_id = 2
+WHERE odunc_id = (SELECT odunc_id FROM odunc_islemleri WHERE uye_id = 9 AND kitap_id = 16 AND odunc_tarihi = CURRENT_DATE - 70);
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (7, 36, 1, 4, CURRENT_DATE - 70, CURRENT_DATE - 40, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 4, gercek_iade_tarihi = CURRENT_DATE - 45, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 7 AND kitap_id = 36 AND odunc_tarihi = CURRENT_DATE - 70;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (10, 43, 1, 4, CURRENT_DATE - 70, CURRENT_DATE - 56, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 4, gercek_iade_tarihi = CURRENT_DATE - 57, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 10 AND kitap_id = 43 AND odunc_tarihi = CURRENT_DATE - 70;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (12, 34, 1, 4, CURRENT_DATE - 65, CURRENT_DATE - 35, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 4, gercek_iade_tarihi = CURRENT_DATE - 40, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 12 AND kitap_id = 34 AND odunc_tarihi = CURRENT_DATE - 65;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (2, 35, 1, 2, CURRENT_DATE - 60, CURRENT_DATE - 39, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 36, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 2 AND kitap_id = 35 AND odunc_tarihi = CURRENT_DATE - 60;
+UPDATE cezalar SET odeme_durumu = TRUE, odeme_tarihi = CURRENT_DATE - 36, tahsil_eden_personel_id = 2
+WHERE odunc_id = (SELECT odunc_id FROM odunc_islemleri WHERE uye_id = 2 AND kitap_id = 35 AND odunc_tarihi = CURRENT_DATE - 60);
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (3, 45, 1, 2, CURRENT_DATE - 60, CURRENT_DATE - 30, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 35, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 3 AND kitap_id = 45 AND odunc_tarihi = CURRENT_DATE - 60;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (8, 18, 1, 4, CURRENT_DATE - 60, CURRENT_DATE - 30, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 4, gercek_iade_tarihi = CURRENT_DATE - 33, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 8 AND kitap_id = 18 AND odunc_tarihi = CURRENT_DATE - 60;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (11, 30, 1, 2, CURRENT_DATE - 55, CURRENT_DATE - 34, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 36, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 11 AND kitap_id = 30 AND odunc_tarihi = CURRENT_DATE - 55;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (3, 52, 1, 3, CURRENT_DATE - 50, CURRENT_DATE - 20, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 25, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 3 AND kitap_id = 52 AND odunc_tarihi = CURRENT_DATE - 50;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (6, 37, 1, 3, CURRENT_DATE - 50, CURRENT_DATE - 29, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 27, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 6 AND kitap_id = 37 AND odunc_tarihi = CURRENT_DATE - 50;
+UPDATE cezalar SET odeme_durumu = TRUE, odeme_tarihi = CURRENT_DATE - 27, tahsil_eden_personel_id = 3
+WHERE odunc_id = (SELECT odunc_id FROM odunc_islemleri WHERE uye_id = 6 AND kitap_id = 37 AND odunc_tarihi = CURRENT_DATE - 50);
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (1, 32, 1, 2, CURRENT_DATE - 45, CURRENT_DATE - 24, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 28, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 1 AND kitap_id = 32 AND odunc_tarihi = CURRENT_DATE - 45;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (8, 55, 1, 3, CURRENT_DATE - 45, CURRENT_DATE - 15, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 20, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 8 AND kitap_id = 55 AND odunc_tarihi = CURRENT_DATE - 45;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (7, 50, 1, 4, CURRENT_DATE - 52, CURRENT_DATE - 22, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 4, gercek_iade_tarihi = CURRENT_DATE - 22, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 7 AND kitap_id = 50 AND odunc_tarihi = CURRENT_DATE - 52;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (4, 42, 1, 2, CURRENT_DATE - 40, CURRENT_DATE - 26, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 28, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 4 AND kitap_id = 42 AND odunc_tarihi = CURRENT_DATE - 40;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (5, 41, 1, 3, CURRENT_DATE - 30, CURRENT_DATE - 16, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 3, gercek_iade_tarihi = CURRENT_DATE - 12, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 5 AND kitap_id = 41 AND odunc_tarihi = CURRENT_DATE - 30;
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+VALUES (11, 33, 1, 3, CURRENT_DATE - 25, CURRENT_DATE - 4, 'Ödünçte');
+UPDATE odunc_islemleri SET teslim_alan_personel_id = 2, gercek_iade_tarihi = CURRENT_DATE - 3, odunc_durumu = 'İade Edildi'
+WHERE uye_id = 11 AND kitap_id = 33 AND odunc_tarihi = CURRENT_DATE - 25;
+
+-- 22) Devam eden ödünçler: zamanında, bugün/yarın teslim edilecek, süresi uzatılmış ve gecikmiş örnekler
+INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, uzatma_sayisi, odunc_durumu) VALUES
+(8, 19, 1, 4, CURRENT_DATE - 35, CURRENT_DATE + 25, 1, 'Ödünçte'),
+(2, 29, 1, 3, CURRENT_DATE - 30, CURRENT_DATE + 12, 1, 'Ödünçte'),
+(9, 15, 1, 3, CURRENT_DATE - 30, CURRENT_DATE - 9, 0, 'Gecikmiş'),
+(7, 31, 1, 4, CURRENT_DATE - 29, CURRENT_DATE + 1, 0, 'Ödünçte'),
+(9, 8, 1, 3, CURRENT_DATE - 25, CURRENT_DATE - 4, 0, 'Gecikmiş'),
+(11, 25, 1, 2, CURRENT_DATE - 21, CURRENT_DATE + 0, 0, 'Ödünçte'),
+(3, 17, 1, 4, CURRENT_DATE - 20, CURRENT_DATE + 10, 0, 'Ödünçte'),
+(1, 13, 1, 3, CURRENT_DATE - 20, CURRENT_DATE + 1, 0, 'Ödünçte'),
+(12, 50, 1, 4, CURRENT_DATE - 18, CURRENT_DATE + 12, 0, 'Ödünçte'),
+(5, 23, 1, 3, CURRENT_DATE - 16, CURRENT_DATE - 2, 0, 'Gecikmiş'),
+(7, 49, 1, 2, CURRENT_DATE - 15, CURRENT_DATE + 15, 0, 'Ödünçte'),
+(12, 11, 1, 3, CURRENT_DATE - 14, CURRENT_DATE + 16, 0, 'Ödünçte'),
+(3, 9, 1, 3, CURRENT_DATE - 12, CURRENT_DATE + 18, 0, 'Ödünçte'),
+(2, 21, 1, 2, CURRENT_DATE - 10, CURRENT_DATE + 11, 0, 'Ödünçte'),
+(8, 54, 1, 2, CURRENT_DATE - 9, CURRENT_DATE + 21, 0, 'Ödünçte'),
+(1, 45, 1, 2, CURRENT_DATE - 8, CURRENT_DATE + 13, 0, 'Ödünçte'),
+(3, 10, 1, 3, CURRENT_DATE - 8, CURRENT_DATE + 22, 0, 'Ödünçte'),
+(11, 22, 1, 2, CURRENT_DATE - 7, CURRENT_DATE + 14, 0, 'Ödünçte'),
+(6, 38, 1, 2, CURRENT_DATE - 6, CURRENT_DATE + 15, 0, 'Ödünçte'),
+(8, 7, 1, 2, CURRENT_DATE - 4, CURRENT_DATE + 26, 0, 'Ödünçte'),
+(6, 48, 1, 4, CURRENT_DATE - 3, CURRENT_DATE + 18, 0, 'Ödünçte'),
+(7, 38, 2, 2, CURRENT_DATE - 2, CURRENT_DATE + 28, 0, 'Ödünçte'),
+(12, 51, 1, 4, CURRENT_DATE - 2, CURRENT_DATE + 28, 0, 'Ödünçte'),
+(8, 53, 1, 4, CURRENT_DATE - 1, CURRENT_DATE + 29, 0, 'Ödünçte');
+
+-- 23) Rezervasyonlar: bekleme sıraları ve tamamlanmış / süresi dolmuş / iptal edilmiş talepler
+INSERT INTO rezervasyonlar (uye_id, kitap_id, talep_tarihi, gecerlilik_bitis_tarihi, rezervasyon_durumu) VALUES
+(11, 38, CURRENT_TIMESTAMP - INTERVAL '4 days', CURRENT_DATE + 35, 'Beklemede'),
+(12, 38, CURRENT_TIMESTAMP - INTERVAL '1 days', CURRENT_DATE + 35, 'Beklemede'),
+(4, 45, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_DATE + 20, 'Beklemede'),
+(8, 45, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_DATE + 20, 'Beklemede'),
+(8, 40, CURRENT_TIMESTAMP - INTERVAL '5 days', CURRENT_DATE + 10, 'Beklemede'),
+(12, 50, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_DATE - 15, 'Tamamlandı'),
+(9, 45, CURRENT_TIMESTAMP - INTERVAL '45 days', CURRENT_DATE - 23, 'Süresi Doldu'),
+(10, 45, CURRENT_TIMESTAMP - INTERVAL '40 days', CURRENT_DATE - 23, 'İptal Edildi'),
+(2, 15, CURRENT_TIMESTAMP - INTERVAL '20 days', CURRENT_DATE - 2, 'İptal Edildi');
+
+-- 24) Ek yorumlar ve oylar (yorumlar yalnızca üyenin ödünç geçmişindeki kitaplara yazılmıştır)
+INSERT INTO kitap_yorumlari (kitap_id, uye_id, puan, yorum_metni, yorum_tarihi) VALUES
+(32, 1, 5, 'Pamuk''un çok sesli anlatımı ve minyatür sanatına dair ayrıntılar büyüleyici. Polisiye kurgusu sonuna kadar merak uyandırıyor.', CURRENT_TIMESTAMP - INTERVAL '26 days'),
+(35, 2, 5, 'Raskolnikov''un iç hesaplaşması o kadar gerçekçi anlatılmış ki kitabı bitirdikten sonra da günlerce düşündüm.', CURRENT_TIMESTAMP - INTERVAL '34 days'),
+(38, 2, 4, 'Gözetim toplumu üzerine yazılmış en etkileyici distopya. Bugün bile şaşırtıcı derecede güncel.', CURRENT_TIMESTAMP - INTERVAL '78 days'),
+(38, 6, 5, 'Yeniden okumak için tekrar ödünç aldım. Çiftdüşün ve Yenikonuş kavramları her okumada yeni bir anlam kazanıyor.', CURRENT_TIMESTAMP - INTERVAL '86 days'),
+(52, 3, 4, 'Medeniyetlerin neden farklı hızlarda geliştiğini coğrafya üzerinden açıklayan, ufuk açıcı bir çalışma.', CURRENT_TIMESTAMP - INTERVAL '24 days'),
+(42, 4, 4, 'Kısa ama derin bir roman. Meursault''nun kayıtsızlığı insanı rahatsız edecek kadar düşündürüyor.', CURRENT_TIMESTAMP - INTERVAL '27 days'),
+(41, 5, 3, 'Fikri ilginç ama anlatımı bana fazla karanlık geldi. Yine de mutlaka okunması gereken bir klasik.', CURRENT_TIMESTAMP - INTERVAL '11 days'),
+(26, 6, 5, 'Feride karakteri unutulmaz. Anadolu''yu ve dönemin öğretmenlik hayatını çok canlı anlatıyor.', CURRENT_TIMESTAMP - INTERVAL '60 days'),
+(37, 6, 4, 'Uzun ama her sayfasına değen bir roman. Levin''in hikayesi en az Anna''nınki kadar etkileyici.', CURRENT_TIMESTAMP - INTERVAL '26 days'),
+(36, 7, 5, 'İnanç, ahlak ve özgür irade üzerine yazılmış belki de en kapsamlı roman. Büyük Engizisyoncu bölümü başlı başına bir eser.', CURRENT_TIMESTAMP - INTERVAL '44 days'),
+(18, 8, 5, 'Veritabanı tasarımını adım adım, vaka çalışmalarıyla anlatıyor. Derslerimde kaynak olarak öneriyorum.', CURRENT_TIMESTAMP - INTERVAL '32 days'),
+(55, 8, 4, 'Einstein''ın kendi kaleminden göreliliğe sade bir giriş. Matematik bilgisi az olan okur için bile takip edilebilir.', CURRENT_TIMESTAMP - INTERVAL '19 days'),
+(16, 9, 4, 'Kod kokuları ve yeniden düzenleme teknikleri çok pratik anlatılmış. Projelerimde hemen uygulamaya başladım.', CURRENT_TIMESTAMP - INTERVAL '41 days'),
+(30, 11, 4, 'Sabahattin Ali''nin karakter tahlilleri yine çok başarılı. Ömer''in iç çatışmaları çok gerçekçi.', CURRENT_TIMESTAMP - INTERVAL '35 days'),
+(34, 12, 5, 'İnce Memed''in yanında daha az bilinen ama Yaşar Kemal''in anlatı gücünü en iyi gösteren eserlerinden biri.', CURRENT_TIMESTAMP - INTERVAL '39 days'),
+(45, 3, 5, 'Her yaşta okunması gereken, sade ama çok derin bir kitap. Kızıma da okumasını tavsiye ettim.', CURRENT_TIMESTAMP - INTERVAL '34 days');
+INSERT INTO yorum_oylari (yorum_id, uye_id, begendi_mi) VALUES
+(6, 2, TRUE),
+(6, 6, TRUE),
+(6, 7, TRUE),
+(7, 1, TRUE),
+(7, 8, TRUE),
+(7, 11, TRUE),
+(7, 5, FALSE),
+(8, 6, TRUE),
+(8, 12, TRUE),
+(9, 2, TRUE),
+(9, 1, TRUE),
+(9, 9, TRUE),
+(10, 8, TRUE),
+(10, 12, TRUE),
+(11, 1, TRUE),
+(12, 2, FALSE),
+(12, 6, FALSE),
+(12, 4, TRUE),
+(13, 11, TRUE),
+(13, 2, TRUE),
+(14, 7, TRUE),
+(15, 3, TRUE),
+(15, 8, TRUE),
+(15, 12, TRUE),
+(16, 3, TRUE),
+(16, 9, TRUE),
+(16, 1, TRUE),
+(17, 12, TRUE),
+(18, 1, TRUE),
+(18, 8, TRUE),
+(19, 6, TRUE),
+(20, 3, TRUE),
+(20, 7, TRUE),
+(21, 4, TRUE),
+(21, 8, TRUE),
+(21, 11, TRUE);
+
+-- 25) Örnek yorum engeli: görevli Zeynep Kaya, Mehmet Koç'u 5 günlüğüne yorum bölümünden engellemiştir
+CALL sp_yorum_engelle(5, 2, 'Başka bir kitabın yorumunda hakaret içeren ifadeler kullandığı için (ilgili yorum kaldırıldı)', 5);
+-- <<< GENİŞLETİLMİŞ DEMO VERİLERİ SONU

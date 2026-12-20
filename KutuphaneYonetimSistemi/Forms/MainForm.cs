@@ -693,6 +693,7 @@ namespace KutuphaneYonetimSistemi.Forms
             var lblSub = new Label
             {
                 Text = subText,
+                Name = "kpiAlt",
                 Tag = "muted",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8F, FontStyle.Regular),
@@ -734,8 +735,8 @@ namespace KutuphaneYonetimSistemi.Forms
             filterBar.Controls.AddRange(new Control[] { _txtKitapAra, _cmbFiltreKategori, _cmbFiltreSube, btnClear });
 
             var split = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 10, 0, 0) };
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 60F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
 
@@ -847,8 +848,8 @@ namespace KutuphaneYonetimSistemi.Forms
             filterBar.Controls.AddRange(new Control[] { _txtOduncAra, _cmbOduncDurumFiltre });
 
             var split = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 10, 0, 0) };
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 60F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
 
@@ -961,8 +962,8 @@ namespace KutuphaneYonetimSistemi.Forms
             filterBar.Controls.Add(_txtUyeAra);
 
             var split = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 10, 0, 0) };
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
 
@@ -1057,8 +1058,8 @@ namespace KutuphaneYonetimSistemi.Forms
             var page = new BufferedPanel { BackColor = Color.FromArgb(241, 245, 249) };
 
             var split = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 54F));
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 46F));
 
@@ -1130,19 +1131,25 @@ namespace KutuphaneYonetimSistemi.Forms
 
             var reportBar = CreateTopFilterCard();
             reportBar.Height = 62;
+            reportBar.Padding = new Padding(10, 6, 14, 6);
 
-            var btnR1 = CreateActionButton("Geciken ve Cezalı Ödünçler", new Point(12, 13), new Size(185, 36), Color.FromArgb(217, 119, 6), () => ShowReport(1));
-            var btnR2 = CreateActionButton("Kitap ve Yazar Listesi", new Point(205, 13), new Size(170, 36), Color.FromArgb(37, 99, 235), () => ShowReport(2));
-            var btnR3 = CreateActionButton("Şube Envanter Raporu", new Point(383, 13), new Size(170, 36), Color.FromArgb(13, 148, 136), () => ShowReport(3));
-            var btnR4 = CreateActionButton("Personel Görev Listesi", new Point(561, 13), new Size(170, 36), Color.FromArgb(29, 78, 216), () => ShowReport(4));
-            var btnR5 = CreateActionButton("Kategori ve Raf Listesi", new Point(739, 13), new Size(170, 36), Color.FromArgb(109, 40, 217), () => ShowReport(5));
-            var btnR6 = CreateActionButton("Popüler Kitaplar", new Point(917, 13), new Size(150, 36), Color.FromArgb(190, 24, 93), () => ShowReport(6));
+            // Rapor butonları akış düzeninde dizilir: görünmeyen buton (görevlide personel raporu) boşluk bırakmaz,
+            // pencere daraldığında butonlar alt satıra geçer ve kart yüksekliği buna göre büyür.
+            var flowRapor = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = Color.White, Margin = Padding.Empty, Padding = Padding.Empty };
+            var btnR1 = CreateActionButton("Gecikmeler ve Cezalar", Point.Empty, new Size(158, 36), Color.FromArgb(217, 119, 6), () => ShowReport(1));
+            var btnR2 = CreateActionButton("Kitap ve Yazarlar", Point.Empty, new Size(138, 36), Color.FromArgb(37, 99, 235), () => ShowReport(2));
+            var btnR3 = CreateActionButton("Şube Envanteri", Point.Empty, new Size(122, 36), Color.FromArgb(13, 148, 136), () => ShowReport(3));
+            var btnR4 = CreateActionButton("Personel Görevleri", Point.Empty, new Size(142, 36), Color.FromArgb(29, 78, 216), () => ShowReport(4));
+            var btnR5 = CreateActionButton("Kategori ve Raflar", Point.Empty, new Size(142, 36), Color.FromArgb(109, 40, 217), () => ShowReport(5));
+            var btnR6 = CreateActionButton("Popüler Kitaplar", Point.Empty, new Size(128, 36), Color.FromArgb(190, 24, 93), () => ShowReport(6));
             btnR4.Visible = IsAdmin; // Maaş bilgisi içerir: yalnızca yönetici
-            reportBar.Controls.Add(btnR6);
+            foreach (var b in new[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6 }) b.Margin = new Padding(0, 6, 6, 6);
+            flowRapor.Controls.AddRange(new Control[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6 });
 
-            var lblTablo = new Label { Text = "Tablo Seçimi:", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(1083, 21), AutoSize = true, Visible = IsAdmin };
-            reportBar.Controls.Add(lblTablo);
-            _cmbTabloSecici = new ComboBox { Location = new Point(1173, 17), Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, Visible = IsAdmin };
+            // Ham tablo seçimi (yalnızca yönetici): kartın sağında sabit genişlikte ayrı bir alan
+            var pnlTablo = new Panel { Dock = DockStyle.Right, Width = 240, BackColor = Color.White, Visible = IsAdmin };
+            var lblTablo = new Label { Text = "Tablo Seçimi:", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(0, 16), AutoSize = true };
+            _cmbTabloSecici = new ComboBox { Location = new Point(92, 12), Width = 148, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbTabloSecici.Items.AddRange(new object[]
             {
                 "Kitaplar", "Kitap Nüshaları", "Kitap Yazarları", "Yazarlar", "Yayınevleri",
@@ -1151,8 +1158,20 @@ namespace KutuphaneYonetimSistemi.Forms
                 "Yorum Oyları", "Üyelik Tipleri", "Yorum Engelleri"
             });
             _cmbTabloSecici.SelectedIndexChanged += CmbTabloSecici_SelectedIndexChanged;
+            pnlTablo.Controls.AddRange(new Control[] { lblTablo, _cmbTabloSecici });
 
-            reportBar.Controls.AddRange(new Control[] { btnR1, btnR2, btnR3, btnR4, btnR5, _cmbTabloSecici });
+            reportBar.Controls.Add(flowRapor);
+            reportBar.Controls.Add(pnlTablo);
+            bool boyutlaniyor = false;
+            reportBar.SizeChanged += (s, e) =>
+            {
+                if (boyutlaniyor || flowRapor.Width <= 0) return;
+                boyutlaniyor = true;
+                int gerekli = flowRapor.GetPreferredSize(new Size(flowRapor.Width, 0)).Height + reportBar.Padding.Vertical;
+                int enAz = (int)Math.Round(62 * DeviceDpi / 96f);
+                reportBar.Height = Math.Max(enAz, gerekli);
+                boyutlaniyor = false;
+            };
 
             var split = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0, 10, 0, 0) };
             split.RowStyles.Add(new RowStyle(SizeType.Percent, 55F));
@@ -1839,7 +1858,10 @@ namespace KutuphaneYonetimSistemi.Forms
             _kpiKitap.Text = $"{topKitap} Kitap ({topNusha} Nüsha)";
             _kpiMevcut.Text = $"{raftaNusha} Nüsha Rafta";
             _kpiUye.Text = $"{aktifUye} Aktif Üye";
-            _kpiOdunc.Text = geciken > 0 ? $"{aktifOdunc} Ödünçte ({geciken} Gecikmiş)" : $"{aktifOdunc} Kitap Ödünçte";
+            _kpiOdunc.Text = $"{aktifOdunc} Kitap Ödünçte";
+            // Gecikme sayısı alt satırda gösterilir: büyük sayılarda başlık kart dışına taşmaz
+            if (_kpiOdunc.Parent?.Controls["kpiAlt"] is Label kpiOduncAlt)
+                kpiOduncAlt.Text = geciken > 0 ? $"⚠ {geciken} tanesinin iade süresi geçti" : "Üyelerde bulunan kitap";
             _kpiCeza.Text = $"{topCeza:N2} TL";
             _kpiRez.Text = $"{bekleyenRez} Talep";
 
