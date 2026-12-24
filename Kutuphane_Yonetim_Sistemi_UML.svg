@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2104" height="1250" viewBox="0 0 2104 1250"><rect width="100%" height="100%" fill="#fff"/><path d="M 62.0 198.0 L 16.0 198.0 L 16.0 354.0 L 62.0 354.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="55.0" y="192.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="55.0" y="348.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 62.0 498.0 L 16.0 498.0 L 16.0 778.0 L 62.0 778.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="55.0" y="492.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<text x="55.0" y="772.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 370.0 444.0 L 400.0 444.0 L 400.0 346.0 L 484.0 346.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<path d="M 400.0 444.0 L 400.0 564.0 L 484.0 564.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<polygon points="354,444.0 371,434.0 371,454.0" fill="#fff" stroke="#334155" stroke-width="1.8"/>
+<path d="M 484.0 128.0 L 428.0 128.0 L 428.0 271.2 L 484.0 271.2" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="477.0" y="122.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="477.0" y="265.2" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 484.0 609.0 L 428.0 609.0 L 428.0 663.0 L 484.0 663.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="477.0" y="603.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<text x="477.0" y="657.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 484.0 420.8 L 378.0 420.8 L 378.0 800.0 L 484.0 800.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="477.0" y="414.8" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="477.0" y="794.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 672.0 L 834.0 672.0 L 834.0 800.0 L 776.0 800.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="666.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<text x="783.0" y="794.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 262.4 L 830.0 262.4 L 830.0 136.0 L 906.0 136.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="256.4" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="130.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 302.0 L 844.0 302.0 L 844.0 410.0 L 906.0 410.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="296.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="404.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 341.6 L 830.0 341.6 L 830.0 636.0 L 906.0 636.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="335.6" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="630.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 381.2 L 858.0 381.2 L 858.0 860.0 L 906.0 860.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="375.2" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="854.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 420.8 L 818.0 420.8 L 818.0 1106.0 L 906.0 1106.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="414.8" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="1100.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 546.0 L 872.0 546.0 L 872.0 219.2 L 906.0 219.2" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="540.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="899.0" y="213.2" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 776.0 609.0 L 844.0 609.0 L 844.0 500.0 L 906.0 500.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="783.0" y="603.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<text x="899.0" y="494.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1198.0 266.0 L 1246.0 266.0 L 1246.0 430.0 L 1198.0 430.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<polygon points="1198,266.0 1209,260.0 1220,266.0 1209,272.0" fill="#334155" stroke="#334155"/>
+<text x="1225.0" y="260.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1205.0" y="424.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<path d="M 1328.0 522.0 L 1274.0 522.0 L 1274.0 136.0 L 1198.0 136.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1321.0" y="516.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1205.0" y="130.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1328.0 302.0 L 1260.0 302.0 L 1260.0 636.0 L 1198.0 636.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1321.0" y="296.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1205.0" y="630.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1328.0 364.4 L 1288.0 364.4 L 1288.0 838.0 L 1198.0 838.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1321.0" y="358.4" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1205.0" y="832.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1198.0 948.0 L 1252.0 948.0 L 1252.0 1106.0 L 1198.0 1106.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<polygon points="1198,948.0 1209,942.0 1220,948.0 1209,954.0" fill="#334155" stroke="#334155"/>
+<text x="1225.0" y="942.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1205.0" y="1100.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1328.0 874.0 L 1274.0 874.0 L 1274.0 1192.0 L 872.0 1192.0 L 872.0 639.6 L 776.0 639.6" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1321.0" y="868.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="783.0" y="633.6" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1620.0 381.2 L 1654.0 381.2 L 1654.0 522.0 L 1620.0 522.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<polygon points="1620,381.20000000000005 1631,375.20000000000005 1642,381.20000000000005 1631,387.20000000000005" fill="#334155" stroke="#334155"/>
+<text x="1647.0" y="375.2" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1627.0" y="516.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1620.0 818.0 L 1682.0 818.0 L 1682.0 330.8 L 1620.0 330.8" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1627.0" y="812.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1627.0" y="324.8" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1750.0 148.0 L 1668.0 148.0 L 1668.0 182.0 L 1620.0 182.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1743.0" y="142.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1627.0" y="176.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1750.0 322.0 L 1682.0 322.0 L 1682.0 230.0 L 1620.0 230.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1743.0" y="316.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1</text>
+<text x="1627.0" y="224.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 2042.0 120.0 L 2090.0 120.0 L 2090.0 183.0 L 2042.0 183.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="2049.0" y="114.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..1</text>
+<text x="2049.0" y="177.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<path d="M 1620.0 278.0 L 1704.0 278.0 L 1704.0 731.0 L 1750.0 731.0" fill="none" stroke="#334155" stroke-width="1.7"/>
+<text x="1627.0" y="272.0" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">0..*</text>
+<text x="1743.0" y="747.0" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#b91c1c" paint-order="stroke" stroke="#fff" stroke-width="3.5">1..*</text>
+<path d="M 1704.0 558.0 L 1750.0 558.0" fill="none" stroke="#334155" stroke-width="1.7" stroke-dasharray="6,4"/>
+<rect x="62" y="128" width="292" height="140" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="62" y="128" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="208.0" y="142" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="208.0" y="159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">roller</text>
+<text x="71" y="184" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ rol_id: int {PK}</text>
+<text x="71" y="204" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ rol_adi: varchar</text>
+<text x="71" y="224" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yetki_seviyesi: int</text>
+<text x="71" y="244" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ aciklama: varchar [0..1]</text>
+<rect x="62" y="318" width="292" height="300" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="62" y="318" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="208.0" y="332" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="208.0" y="349" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kullanicilar</text>
+<text x="71" y="374" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ kullanici_id: int {PK}</text>
+<text x="71" y="394" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kullanici_adi: varchar {unique}</text>
+<text x="71" y="414" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sifre_hash: char(64)</text>
+<text x="71" y="434" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ad: varchar</text>
+<text x="71" y="454" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ soyad: varchar</text>
+<text x="71" y="474" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ tc_kimlik_no: char(11) {unique}</text>
+<text x="71" y="494" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ eposta: varchar {unique}</text>
+<text x="71" y="514" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ telefon: varchar [0..1]</text>
+<text x="71" y="534" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kayit_tarihi: timestamp</text>
+<text x="71" y="554" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ son_giris_tarihi: timestamp [0..1]</text>
+<text x="71" y="574" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ aktif_mi: boolean</text>
+<line x1="62" y1="584" x2="354" y2="584" stroke="#1e293b" stroke-width="1.4"/>
+<text x="71" y="602" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_sifre_hash()</text>
+<rect x="62" y="678" width="292" height="200" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="62" y="678" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="208.0" y="692" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="208.0" y="709" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">sistem_loglari</text>
+<text x="71" y="734" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ log_id: int {PK}</text>
+<text x="71" y="754" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ islem_tipi: varchar</text>
+<text x="71" y="774" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ilgili_tablo: varchar</text>
+<text x="71" y="794" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ilgili_kayit_id: int</text>
+<text x="71" y="814" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ aciklama: varchar [0..1]</text>
+<text x="71" y="834" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ islem_zamani: timestamp</text>
+<line x1="62" y1="844" x2="354" y2="844" stroke="#1e293b" stroke-width="1.4"/>
+<text x="71" y="862" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_sistem_denetim_logla()</text>
+<rect x="484" y="58" width="292" height="140" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="484" y="58" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="630.0" y="72" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«arama tablosu»</text><text x="630.0" y="89" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">uyelik_tipleri</text>
+<text x="493" y="114" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ uyelik_tipi: varchar {PK}</text>
+<text x="493" y="134" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ max_odunc: int</text>
+<text x="493" y="154" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ odunc_suresi_gun: int</text>
+<text x="493" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ aciklama: varchar [0..1]</text>
+<rect x="484" y="236" width="292" height="220" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="484" y="236" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="630.0" y="250" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="630.0" y="267" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">uyeler</text>
+<text x="493" y="292" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ uye_id: int {PK}</text>
+<text x="493" y="312" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ uyelik_no: varchar {unique}</text>
+<text x="493" y="332" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ dogum_tarihi: date</text>
+<text x="493" y="352" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ adres: {il, ilce, detay}</text>
+<text x="493" y="372" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /aktif_odunc_sayisi: int</text>
+<text x="493" y="392" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /toplam_ceza_borcu: numeric</text>
+<line x1="484" y1="402" x2="776" y2="402" stroke="#1e293b" stroke-width="1.4"/>
+<text x="493" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_uye_kayit()</text>
+<text x="493" y="440" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_uye_odunc_engeli()</text>
+<rect x="484" y="510" width="292" height="180" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="484" y="510" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="630.0" y="524" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="630.0" y="541" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">personeller</text>
+<text x="493" y="566" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ personel_id: int {PK}</text>
+<text x="493" y="586" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sicil_no: varchar {unique}</text>
+<text x="493" y="606" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ unvan: varchar</text>
+<text x="493" y="626" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ maas: numeric</text>
+<text x="493" y="646" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ise_giris_tarihi: date</text>
+<line x1="484" y1="656" x2="776" y2="656" stroke="#1e293b" stroke-width="1.4"/>
+<text x="493" y="674" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_personel_kidem_zammi()</text>
+<rect x="484" y="734" width="292" height="220" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="484" y="734" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="630.0" y="748" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="630.0" y="765" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">yorum_engelleri</text>
+<text x="493" y="790" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ engel_id: int {PK}</text>
+<text x="493" y="810" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ engel_turu: varchar</text>
+<text x="493" y="830" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sebep: varchar</text>
+<text x="493" y="850" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ baslangic_tarihi: timestamp</text>
+<text x="493" y="870" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ bitis_tarihi: timestamp [0..1]</text>
+<text x="493" y="890" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kaldirilma_tarihi: timestamp [0..1]</text>
+<line x1="484" y1="900" x2="776" y2="900" stroke="#1e293b" stroke-width="1.4"/>
+<text x="493" y="918" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_yorum_engelle()</text>
+<text x="493" y="938" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_yorum_engel_kaldir()</text>
+<rect x="906" y="58" width="292" height="260" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="906" y="58" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1052.0" y="72" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1052.0" y="89" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">odunc_islemleri</text>
+<text x="915" y="114" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ odunc_id: int {PK}</text>
+<text x="915" y="134" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ odunc_tarihi: date</text>
+<text x="915" y="154" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ son_iade_tarihi: date</text>
+<text x="915" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ gercek_iade_tarihi: date [0..1]</text>
+<text x="915" y="194" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ uzatma_sayisi: int</text>
+<text x="915" y="214" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ odunc_durumu: varchar</text>
+<line x1="906" y1="224" x2="1198" y2="224" stroke="#1e293b" stroke-width="1.4"/>
+<text x="915" y="242" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_kitap_odunc_ver()</text>
+<text x="915" y="262" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_kitap_iade_al()</text>
+<text x="915" y="282" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_odunc_sure_uzat()</text>
+<text x="915" y="302" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_gunluk_durum_guncelle()</text>
+<rect x="906" y="350" width="292" height="200" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="906" y="350" width="292" height="40" fill="#fde68a" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1052.0" y="364" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«zayıf varlık»</text><text x="1052.0" y="381" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">cezalar</text>
+<text x="915" y="406" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ ceza_id: int {PK}</text>
+<text x="915" y="426" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /gecikme_gun_sayisi: int</text>
+<text x="915" y="446" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ gunluk_ceza_tutari: numeric</text>
+<text x="915" y="466" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /toplam_ceza_tutari: numeric</text>
+<text x="915" y="486" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ odeme_durumu: boolean</text>
+<text x="915" y="506" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ odeme_tarihi: timestamp [0..1]</text>
+<line x1="906" y1="516" x2="1198" y2="516" stroke="#1e293b" stroke-width="1.4"/>
+<text x="915" y="534" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_ceza_tahsil_et()</text>
+<rect x="906" y="582" width="292" height="180" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="906" y="582" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1052.0" y="596" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1052.0" y="613" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">rezervasyonlar</text>
+<text x="915" y="638" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ rezervasyon_id: int {PK}</text>
+<text x="915" y="658" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ talep_tarihi: timestamp</text>
+<text x="915" y="678" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ gecerlilik_bitis_tarihi: date [0..1]</text>
+<text x="915" y="698" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ rezervasyon_durumu: varchar</text>
+<line x1="906" y1="708" x2="1198" y2="708" stroke="#1e293b" stroke-width="1.4"/>
+<text x="915" y="726" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_rezervasyon_olustur()</text>
+<text x="915" y="746" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ sp_rezervasyon_iptal()</text>
+<rect x="906" y="794" width="292" height="220" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="906" y="794" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1052.0" y="808" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1052.0" y="825" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kitap_yorumlari</text>
+<text x="915" y="850" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ yorum_id: int {PK}</text>
+<text x="915" y="870" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ puan: int {1..5}</text>
+<text x="915" y="890" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yorum_metni: text</text>
+<text x="915" y="910" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /begeni_sayisi: int</text>
+<text x="915" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /begenmeme_sayisi: int</text>
+<text x="915" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yorum_tarihi: timestamp</text>
+<text x="915" y="970" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ guncelleme_tarihi: timestamp [0..1]</text>
+<line x1="906" y1="980" x2="1198" y2="980" stroke="#1e293b" stroke-width="1.4"/>
+<text x="915" y="998" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_yorum_yazma_kontrol()</text>
+<rect x="906" y="1046" width="292" height="120" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="906" y="1046" width="292" height="40" fill="#fed7aa" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1052.0" y="1060" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«ilişki sınıfı»</text><text x="1052.0" y="1077" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">yorum_oylari</text>
+<text x="915" y="1102" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ begendi_mi: boolean</text>
+<text x="915" y="1122" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ oy_tarihi: timestamp</text>
+<line x1="906" y1="1132" x2="1198" y2="1132" stroke="#1e293b" stroke-width="1.4"/>
+<text x="915" y="1150" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_yorum_oy_kontrol()</text>
+<rect x="1328" y="158" width="292" height="240" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1328" y="158" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1474.0" y="172" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1474.0" y="189" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kitaplar</text>
+<text x="1337" y="214" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ kitap_id: int {PK}</text>
+<text x="1337" y="234" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ isbn: varchar {unique}</text>
+<text x="1337" y="254" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kitap_adi: varchar</text>
+<text x="1337" y="274" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ basim_yili: int [0..1]</text>
+<text x="1337" y="294" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sayfa_sayisi: int [0..1]</text>
+<text x="1337" y="314" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ dil: varchar</text>
+<text x="1337" y="334" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /toplam_adet: int</text>
+<text x="1337" y="354" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /mevcut_adet: int</text>
+<line x1="1328" y1="364" x2="1620" y2="364" stroke="#1e293b" stroke-width="1.4"/>
+<text x="1337" y="382" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_rezervasyon_sira_guncelle()</text>
+<rect x="1328" y="468" width="292" height="180" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1328" y="468" width="292" height="40" fill="#fde68a" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1474.0" y="482" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«zayıf varlık»</text><text x="1474.0" y="499" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kitap_kopyalari</text>
+<text x="1337" y="524" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ kopya_no: int {kısmi anahtar}</text>
+<text x="1337" y="544" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ barkod_no: varchar {unique}</text>
+<text x="1337" y="564" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kondisyon_durumu: varchar</text>
+<text x="1337" y="584" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kopya_durumu: varchar</text>
+<text x="1337" y="604" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ raf_konumu: varchar [0..1]</text>
+<line x1="1328" y1="614" x2="1620" y2="614" stroke="#1e293b" stroke-width="1.4"/>
+<text x="1337" y="632" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#1d4ed8">+ fn_kitap_stok_senkronize()</text>
+<rect x="1328" y="738" width="292" height="200" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1328" y="738" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1474.0" y="752" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1474.0" y="769" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kutuphane_subeleri</text>
+<text x="1337" y="794" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ sube_id: int {PK}</text>
+<text x="1337" y="814" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sube_adi: varchar {unique}</text>
+<text x="1337" y="834" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ sehir: varchar</text>
+<text x="1337" y="854" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ilce: varchar</text>
+<text x="1337" y="874" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ acik_adres: varchar [0..1]</text>
+<text x="1337" y="894" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ telefon: varchar [0..1]</text>
+<text x="1337" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#b45309">+ /toplam_kitap_sayisi: int</text>
+<rect x="1750" y="78" width="292" height="140" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1750" y="78" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1896.0" y="92" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1896.0" y="109" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kategoriler</text>
+<text x="1759" y="134" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ kategori_id: int {PK}</text>
+<text x="1759" y="154" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ kategori_adi: varchar {unique}</text>
+<text x="1759" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ raf_kodu: varchar</text>
+<text x="1759" y="194" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ aciklama: varchar [0..1]</text>
+<rect x="1750" y="268" width="292" height="180" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1750" y="268" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1896.0" y="282" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1896.0" y="299" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">yayinevleri</text>
+<text x="1759" y="324" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ yayinevi_id: int {PK}</text>
+<text x="1759" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yayinevi_adi: varchar {unique}</text>
+<text x="1759" y="364" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ iletisim_tel: varchar [0..1]</text>
+<text x="1759" y="384" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ eposta: varchar [0..1]</text>
+<text x="1759" y="404" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ merkez_sehir: varchar [0..1]</text>
+<text x="1759" y="424" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ web_sitesi: varchar [0..1]</text>
+<rect x="1750" y="508" width="292" height="100" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1750" y="508" width="292" height="40" fill="#fed7aa" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1896.0" y="522" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«ilişki sınıfı»</text><text x="1896.0" y="539" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">kitap_yazarlari</text>
+<text x="1759" y="564" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yazar_sirasi: int</text>
+<text x="1759" y="584" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ katki_rolu: varchar</text>
+<rect x="1750" y="668" width="292" height="180" fill="#fff" stroke="#1e293b" stroke-width="1.8"/><rect x="1750" y="668" width="292" height="40" fill="#dbeafe" stroke="#1e293b" stroke-width="1.8"/>
+<text x="1896.0" y="682" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#475569">«tablo»</text><text x="1896.0" y="699" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#0f172a">yazarlar</text>
+<text x="1759" y="724" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">+ yazar_id: int {PK}</text>
+<text x="1759" y="744" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yazar_ad: varchar</text>
+<text x="1759" y="764" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ yazar_soyad: varchar</text>
+<text x="1759" y="784" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ ulke: varchar [0..1]</text>
+<text x="1759" y="804" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ dogum_yili: int [0..1]</text>
+<text x="1759" y="824" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#0f172a">+ biyografi: text [0..1]</text>
+<circle cx="16.0" cy="276.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="16.0" y="280.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">1</text>
+<circle cx="16.0" cy="638.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="16.0" y="642.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">4</text>
+<circle cx="400.0" cy="403.0" r="11" fill="#6d28d9" stroke="#fff" stroke-width="1.6"/><text x="400.0" y="407.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">2</text>
+<circle cx="400.0" cy="455.0" r="11" fill="#6d28d9" stroke="#fff" stroke-width="1.6"/><text x="400.0" y="459.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">3</text>
+<circle cx="428.0" cy="199.6" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="428.0" y="203.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">5</text>
+<circle cx="428.0" cy="636.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="428.0" y="640.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">7</text>
+<circle cx="378.0" cy="745.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="378.0" y="749.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">20</text>
+<circle cx="834.0" cy="736.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="834.0" y="740.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">21</text>
+<circle cx="830.0" cy="199.2" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="830.0" y="203.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">8</text>
+<circle cx="844.0" cy="374.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="844.0" y="378.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">12</text>
+<circle cx="830.0" cy="600.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="830.0" y="604.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">14</text>
+<circle cx="858.0" cy="816.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="858.0" y="820.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">17</text>
+<circle cx="818.0" cy="1070.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="818.0" y="1074.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">19</text>
+<circle cx="872.0" cy="266.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="872.0" y="270.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">9</text>
+<circle cx="844.0" cy="574.8" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="844.0" y="578.8" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">13</text>
+<circle cx="1246.0" cy="348.0" r="11" fill="#b45309" stroke="#fff" stroke-width="1.6"/><text x="1246.0" y="352.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">11</text>
+<circle cx="1274.0" cy="450.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1274.0" y="454.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">10</text>
+<circle cx="1260.0" cy="591.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1260.0" y="595.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">15</text>
+<circle cx="1288.0" cy="794.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1288.0" y="798.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">16</text>
+<circle cx="1252.0" cy="1027.0" r="11" fill="#b45309" stroke="#fff" stroke-width="1.6"/><text x="1252.0" y="1031.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">18</text>
+<circle cx="1234.0" cy="1192.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1234.0" y="1196.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">6</text>
+<circle cx="1654.0" cy="451.6" r="11" fill="#b45309" stroke="#fff" stroke-width="1.6"/><text x="1654.0" y="455.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">23</text>
+<circle cx="1682.0" cy="708.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1682.0" y="712.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">22</text>
+<circle cx="1668.0" cy="165.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1668.0" y="169.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">24</text>
+<circle cx="1682.0" cy="254.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1682.0" y="258.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">26</text>
+<circle cx="2090.0" cy="151.5" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="2090.0" y="155.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">25</text>
+<circle cx="1704.0" cy="524.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1704.0" y="528.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">27</text>
+<circle cx="1704.0" cy="592.0" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="1.6"/><text x="1704.0" y="596.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#fff">28</text>
+<text x="12" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="800" fill="#0f172a">Kütüphane Yönetim Sistemi: UML Sınıf Diyagramı</text>
+<g font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#334155"><text x="12" y="1226">Gösterim:</text><polygon points="88,1221 105,1212 105,1230" fill="#fff" stroke="#334155" stroke-width="1.8"/><text x="114" y="1226">genelleme (üye ve personel birer kullanıcıdır)</text><polygon points="442,1221 453,1215 464,1221 453,1227" fill="#334155"/><text x="472" y="1226">bileşim (bağımlı varlık)</text><line x1="667" y1="1221" x2="702" y2="1221" stroke="#334155" stroke-width="1.7" stroke-dasharray="6,4"/><text x="710" y="1226">ilişki sınıfı</text><text x="822" y="1226">/ türetilmiş nitelik   ·   mavi: ilgili prosedür ve fonksiyonlar   ·   numaralar ilişki tablosundaki sıradır   ·   yabancı anahtarlar çizgilerle gösterilir</text></g></svg>

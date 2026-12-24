@@ -297,6 +297,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 _txtPassword.BackColor = ThemeState.InputBg;
                 _txtPassword.ForeColor = ThemeState.TextPrimary;
 
+                ThemeApplier.BaslikCubugu(this);
                 _btnThemeToggle.Text = dark ? "☀️ Açık Tema" : "🌙 Karanlık Tema";
                 _btnThemeToggle.BackColor = cardBg;
                 _btnThemeToggle.ForeColor = ThemeState.TextPrimary;
@@ -340,64 +341,44 @@ namespace KutuphaneYonetimSistemi.Forms
 
         private void BtnDbSettings_Click(object sender, EventArgs e)
         {
-            bool dark = ThemeState.IsDarkMode;
-            using var dlg = new Form
+            using var dlg = new ThemedDialog("Veritabanı Bağlantı Ayarları (PostgreSQL)", 440, 352);
+            TextBox Alan(string etiket, string deger, int y)
             {
-                Text = "Veritabanı Bağlantı Ayarları (PostgreSQL)",
-                ClientSize = new Size(420, 310),
-                StartPosition = FormStartPosition.CenterParent,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                BackColor = ThemeState.CardBg,
-                ForeColor = ThemeState.TextPrimary,
-                Font = new Font("Segoe UI", 9.5F),
-                AutoScaleDimensions = new SizeF(96F, 96F),
-                AutoScaleMode = AutoScaleMode.Dpi
-            };
+                dlg.Etiket(etiket, 24, y + 3, kalin: true);
+                var t = new TextBox { Text = deger, Location = new Point(160, y), Width = 256 };
+                dlg.Controls.Add(t);
+                return t;
+            }
+            var txtHost = Alan("Sunucu Adresi:", _db.Host, 20);
+            var txtPort = Alan("Port:", _db.Port, 56);
+            var txtDb = Alan("Veritabanı Adı:", _db.DatabaseName, 92);
+            var txtUser = Alan("Kullanıcı Adı:", _db.Username, 128);
+            var txtPass = Alan("Şifre:", _db.Password, 164);
+            txtPass.UseSystemPasswordChar = true;
 
-            var txtHost = new TextBox { Text = _db.Host, Location = new Point(150, 22), Width = 220 };
-            var txtPort = new TextBox { Text = _db.Port, Location = new Point(150, 60), Width = 220 };
-            var txtDb = new TextBox { Text = _db.DatabaseName, Location = new Point(150, 98), Width = 220 };
-            var txtUser = new TextBox { Text = _db.Username, Location = new Point(150, 136), Width = 220 };
-            var txtPass = new TextBox { Text = _db.Password, Location = new Point(150, 174), Width = 220, UseSystemPasswordChar = true };
-
-            dlg.Controls.Add(new Label { Text = "Sunucu Adresi:", Location = new Point(24, 25), AutoSize = true });
-            dlg.Controls.Add(new Label { Text = "Port:", Location = new Point(24, 63), AutoSize = true });
-            dlg.Controls.Add(new Label { Text = "Veritabanı Adı:", Location = new Point(24, 101), AutoSize = true });
-            dlg.Controls.Add(new Label { Text = "Kullanıcı Adı:", Location = new Point(24, 139), AutoSize = true });
-            dlg.Controls.Add(new Label { Text = "Şifre:", Location = new Point(24, 177), AutoSize = true });
-            dlg.Controls.AddRange(new Control[] { txtHost, txtPort, txtDb, txtUser, txtPass });
-
-            var btnConnect = new RoundedButton
+            void Dene(Func<(bool Success, string Message)> islem)
             {
-                Text = "Veritabanını Kur ve Bağlantıyı Test Et",
-                CornerRadius = 10,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                BackColor = Color.FromArgb(13, 148, 136),
-                ForeColor = Color.White,
-                Location = new Point(24, 225),
-                Size = new Size(346, 40)
-            };
-            btnConnect.Click += (s2, e2) =>
+                dlg.Cursor = Cursors.WaitCursor;
+                var res = islem();
+                dlg.Cursor = Cursors.Default;
+                UpdateConnectionHint();
+                MessageBox.Show(dlg, res.Message, "Veritabanı Bağlantısı", MessageBoxButtons.OK, res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                if (res.Success) dlg.DialogResult = DialogResult.OK;
+            }
+
+            dlg.AcceptButton = dlg.Dugme("🔌  Bağlan (kayıtlar değişmez)", 24, 210, 392, Color.FromArgb(37, 99, 235),
+                () => Dene(() => _db.ConnectPostgres(txtHost.Text, txtPort.Text, txtDb.Text, txtUser.Text, txtPass.Text)));
+            dlg.Dugme("🛠️  Veritabanını Sıfırdan Kur", 24, 254, 392, Color.FromArgb(194, 65, 12), () =>
             {
-                var onay = MessageBox.Show(
-                    $"'{txtDb.Text.Trim()}' veritabanı kurulum betiği (veritabani_kurulum.sql) ile SIFIRDAN kurulacak.\n\n" +
+                var onay = MessageBox.Show(dlg,
+                    $"'{txtDb.Text.Trim()}' veritabanı SIFIRDAN kurulacak.\n\n" +
                     "Bu veritabanındaki mevcut tüm tablolar ve kayıtlar silinip başlangıç verileri yüklenecek. Devam edilsin mi?",
                     "Veritabanı Kurulum Onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-                if (onay != DialogResult.Yes) return;
-
-                Cursor = Cursors.WaitCursor;
-                var res = _db.SetupAndConnectPostgres(txtHost.Text, txtPort.Text, txtDb.Text, txtUser.Text, txtPass.Text);
-                Cursor = Cursors.Default;
-                UpdateConnectionHint();
-                MessageBox.Show(res.Message, "Veritabanı Bağlantısı", MessageBoxButtons.OK,
-                    res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                if (res.Success) dlg.Close();
-            };
-
-            dlg.Controls.Add(btnConnect);
-            dlg.ShowDialog(this);
+                if (onay == DialogResult.Yes) Dene(() => _db.SetupAndConnectPostgres(txtHost.Text, txtPort.Text, txtDb.Text, txtUser.Text, txtPass.Text));
+            });
+            dlg.Etiket("İlk kurulumda 'Sıfırdan Kur', sonraki kullanımlarda 'Bağlan' seçeneğini kullanın. Bağlantı başarısız olursa önceki ayarlarınız korunur.",
+                24, 300, tag: "muted", boyut: new Size(392, 40));
+            dlg.Goster(this);
         }
 
         private void UpdateConnectionHint()
@@ -408,9 +389,14 @@ namespace KutuphaneYonetimSistemi.Forms
                 _lblConnectionHint.Text = $"● Veritabanı: PostgreSQL bağlı ({_db.DatabaseName})";
                 _lblConnectionHint.ForeColor = dark ? Color.FromArgb(74, 222, 128) : Color.FromArgb(22, 101, 52);
             }
+            else if (_db.IsConnectionLost)
+            {
+                _lblConnectionHint.Text = "● Sunucu bağlantısı kesildi";
+                _lblConnectionHint.ForeColor = dark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(185, 28, 28);
+            }
             else if (_db.IsPostgresSchemaOutdated)
             {
-                _lblConnectionHint.Text = "● PostgreSQL eski sürüm — aşağıdan yeniden kurun";
+                _lblConnectionHint.Text = "● Veritabanı eski sürüm — aşağıdan yeniden kurun";
                 _lblConnectionHint.ForeColor = dark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
             }
             else
@@ -435,7 +421,10 @@ namespace KutuphaneYonetimSistemi.Forms
 
         private void BtnLogin_Click(object sender, EventArgs e)
         {
+            Cursor = Cursors.WaitCursor;
             var user = _db.Authenticate(_txtUsername.Text, _txtPassword.Text, out string hata);
+            Cursor = Cursors.Default;
+            UpdateConnectionHint();
             if (user == null)
             {
                 MessageBox.Show(hata ?? "Kullanıcı adı veya şifre hatalı.",

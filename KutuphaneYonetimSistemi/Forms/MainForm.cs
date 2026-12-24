@@ -25,6 +25,10 @@ namespace KutuphaneYonetimSistemi.Forms
         private RoundedButton _btnThemeToggle;
         private System.Windows.Forms.Timer _clockTimer;
         private int _activePageIndex = 0;
+        private Label _lblBaglanti;
+        private bool _tabloYukleniyor;  // tablo programla doldurulurken seçim olayları yok sayılır
+        private bool _comboYukleniyor;  // filtre kutuları yeniden kurulurken yenileme tetiklenmez
+        private bool _tamYenileme;      // kayıttan sonraki yenileme: form alanları veritabanından yeniden yüklenir
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool ReturnToLoginRequested { get; private set; } = false;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -80,7 +84,10 @@ namespace KutuphaneYonetimSistemi.Forms
         // 2. Kitap Kataloğu kontrolleri
         private DataGridView _dgvKitaplar, _dgvKopyalar;
         private TextBox _txtKitapAra, _txtIsbn, _txtKitapAdi, _txtBasimYili, _txtSayfaSayisi, _txtDil, _txtKopyaAdet, _txtRafKonumu;
-        private ComboBox _cmbFiltreKategori, _cmbFiltreSube, _cmbKitapKategori, _cmbKitapYayinevi, _cmbKitapSube, _cmbKitapYazar, _cmbKopyaKondisyon;
+        private ComboBox _cmbFiltreKategori, _cmbFiltreSube, _cmbKitapKategori, _cmbKitapYayinevi, _cmbKitapSube, _cmbKopyaKondisyon;
+        private TextBox _txtKitapYazarlar;
+        private List<int> _kitapYazarIds = new();
+        private Button _btnRezervasyon;
         private int _seciliKitapId = 0;
 
         // 3. Ödünç ve İade kontrolleri
@@ -106,15 +113,48 @@ namespace KutuphaneYonetimSistemi.Forms
         private DataGridView _dgvRaporSonuc, _dgvIslemGecmisi;
         private Label _lblAktifRaporBaslik;
         private ComboBox _cmbTabloSecici;
+        private int _raporSayfasi = -1, _aktifRapor = 1, _aktifTablo = -1;
 
         public MainForm(PgDatabaseService db)
         {
             _db = db;
             DoubleBuffered = true;
             InitializeModernShell();
+            // Metin kutuları, veritabanı sütunlarının izin verdiğinden uzun metin kabul etmez
+            foreach (var (kutu, sinir) in new[]
+            {
+                (_txtIsbn, 20), (_txtKitapAdi, 150), (_txtDil, 30), (_txtRafKonumu, 30),
+                (_txtUyeKulAdi, 40), (_txtUyeAd, 50), (_txtUyeSoyad, 50), (_txtUyeTc, 11), (_txtUyeEposta, 100), (_txtUyeTel, 11), (_txtUyeIl, 40), (_txtUyeIlce, 40), (_txtUyeAdres, 200),
+                (_txtPerKulAdi, 40), (_txtPerAd, 50), (_txtPerSoyad, 50), (_txtPerTc, 11), (_txtPerEposta, 100), (_txtPerTel, 11), (_txtPerSicil, 20), (_txtPerUnvan, 40),
+                (_txtProfEposta, 100), (_txtProfTel, 11), (_txtProfIl, 40), (_txtProfIlce, 40), (_txtProfAdres, 200)
+            })
+                if (kutu != null) kutu.MaxLength = sinir;
             ApplyTheme(onlyActivePage: false);
             RefreshAllViews();
             SelectNavigationTab(0);
+            _db.ConnectionStateChanged += UpdateConnectionLabel;
+            FormClosed += (s, e) => _db.ConnectionStateChanged -= UpdateConnectionLabel;
+        }
+
+        /// <summary>Sol alttaki bağlantı etiketi: bağlantı koparsa veya geri gelirse anında güncellenir.</summary>
+        private void UpdateConnectionLabel()
+        {
+            if (_lblBaglanti == null || _lblBaglanti.IsDisposed) return;
+            (_lblBaglanti.Text, _lblBaglanti.ForeColor) = _db.IsPostgresLiveConnected ? ($"● PostgreSQL: {_db.DatabaseName}", Color.FromArgb(74, 222, 128))
+                : _db.IsConnectionLost ? ("● Bağlantı kesildi — yeniden bağlan", Color.FromArgb(248, 113, 113))
+                : ("● Çevrimdışı mod (yerel veri)", Color.FromArgb(251, 191, 36));
+            _lblBaglanti.Cursor = _db.IsConnectionLost ? Cursors.Hand : Cursors.Default;
+        }
+
+        private void LblBaglanti_Click(object sender, EventArgs e)
+        {
+            if (!_db.IsConnectionLost) return;
+            Cursor = Cursors.WaitCursor;
+            bool ok = _db.TryReconnect();
+            Cursor = Cursors.Default;
+            if (ok) RefreshAllViewsCore();
+            MessageBox.Show(this, ok ? "PostgreSQL bağlantısı yeniden kuruldu ve kayıtlar güncellendi." : "Sunucuya hâlâ ulaşılamıyor. PostgreSQL hizmetinin çalıştığını kontrol edin.",
+                "Veritabanı Bağlantısı", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
 
         public int PageCount => _pages.Count;
@@ -147,7 +187,7 @@ namespace KutuphaneYonetimSistemi.Forms
 
                 _lblPageTitle.Text = _pageMeta[index].Title;
                 _lblPageSubtitle.Text = _pageMeta[index].Subtitle;
-                ApplyAllColumnWeights();
+                if (index == _raporSayfasi) RaporuYenile();
             }
             finally
             {
@@ -188,6 +228,7 @@ namespace KutuphaneYonetimSistemi.Forms
             if (IsAdmin)
                 Add("🏛️   Personel ve Şubeler", "Personel, Şube ve Kategoriler", "Kütüphane görevlileri, şube bilgileri, kitap kategorileri ve yazarlar", BuildPage5Staff);
             Add("📊   Raporlar ve Kayıtlar", "Raporlar ve İşlem Geçmişi", "Kütüphane istatistik raporları, detaylı listeler ve sistem kayıtları", BuildPage6Reports);
+            _raporSayfasi = _pages.Count - 1;
             Add("💬   Kitap Yorumları", "Kitap Yorumları (Moderasyon)", "Üyelerin yorumlarını görüntüleyin; uygunsuz içerikleri kaldırın", BuildPage7Reviews);
         }
 
@@ -283,15 +324,17 @@ namespace KutuphaneYonetimSistemi.Forms
                 Location = new Point(18, 36),
                 AutoSize = true
             });
-            userCard.Controls.Add(new Label
+            _lblBaglanti = new Label
             {
-                Text = _db.IsPostgresLiveConnected ? $"● PostgreSQL: {_db.DatabaseName}" : "● Çevrimdışı mod (yerel veri)",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8.2F, FontStyle.Regular),
-                ForeColor = _db.IsPostgresLiveConnected ? Color.FromArgb(74, 222, 128) : Color.FromArgb(251, 191, 36),
                 Location = new Point(18, 58),
                 AutoSize = true
-            });
+            };
+            _lblBaglanti.Click += LblBaglanti_Click;
+            userCard.Controls.Add(_lblBaglanti);
+            UpdateConnectionLabel();
+
             var btnSifre = new RoundedButton
             {
                 Text = "🔒  Şifremi Değiştir",
@@ -517,84 +560,8 @@ namespace KutuphaneYonetimSistemi.Forms
 
         private void ThemeSinglePage(Panel page)
         {
-            bool dark = ThemeState.IsDarkMode;
-            Color pageBg = ThemeState.PageBg;
-            Color cardBg = ThemeState.CardBg;
-            Color textPrimary = ThemeState.TextPrimary;
-            Color textMuted = ThemeState.TextMuted;
-            Color inputBg = ThemeState.InputBg;
-
-            page.BackColor = pageBg;
-            ApplyThemeRecursive(page, dark, pageBg, cardBg, textPrimary, textMuted, inputBg);
-        }
-
-        private void ApplyThemeRecursive(Control parent, bool dark, Color pageBg, Color cardBg, Color textPrimary, Color textMuted, Color inputBg)
-        {
-            foreach (Control ctrl in parent.Controls)
-            {
-                if (ctrl is TableLayoutPanel tlp)
-                {
-                    tlp.BackColor = pageBg;
-                    ApplyThemeRecursive(tlp, dark, pageBg, cardBg, textPrimary, textMuted, inputBg);
-                }
-                else if (ctrl is RoundedCardPanel rcp)
-                {
-                    rcp.BackColor = cardBg;
-                    rcp.CardFillColor = cardBg;
-                    rcp.CardBorderColor = ThemeState.CardBorder;
-                    rcp.OuterBackgroundColor = pageBg;
-                    ApplyThemeRecursive(rcp, dark, pageBg, cardBg, textPrimary, textMuted, inputBg);
-                }
-                else if (ctrl is Panel pnl)
-                {
-                    pnl.BackColor = cardBg;
-                    ApplyThemeRecursive(pnl, dark, pageBg, cardBg, textPrimary, textMuted, inputBg);
-                }
-                else if (ctrl is Label lbl)
-                {
-                    lbl.BackColor = cardBg;
-                    if (lbl.Tag?.ToString() == "accent")
-                    {
-                        // KPI sayısal değer rengini koru
-                    }
-                    else if (lbl.Tag?.ToString() == "muted")
-                    {
-                        lbl.ForeColor = textMuted;
-                    }
-                    else
-                    {
-                        lbl.ForeColor = textPrimary;
-                    }
-                }
-                else if (ctrl is TextBox txt)
-                {
-                    txt.BackColor = inputBg;
-                    txt.ForeColor = textPrimary;
-                }
-                else if (ctrl is ComboBox cmb)
-                {
-                    cmb.BackColor = inputBg;
-                    cmb.ForeColor = textPrimary;
-                }
-                else if (ctrl is DataGridView dgv)
-                {
-                    dgv.BackgroundColor = cardBg;
-                    dgv.GridColor = dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(241, 245, 249);
-                    dgv.ColumnHeadersDefaultCellStyle.BackColor = dark ? Color.FromArgb(15, 23, 42) : Color.FromArgb(248, 250, 252);
-                    dgv.ColumnHeadersDefaultCellStyle.ForeColor = dark ? Color.FromArgb(226, 232, 240) : Color.FromArgb(51, 65, 85);
-                    dgv.DefaultCellStyle.BackColor = cardBg;
-                    dgv.DefaultCellStyle.ForeColor = textPrimary;
-                    dgv.AlternatingRowsDefaultCellStyle.BackColor = dark ? Color.FromArgb(23, 32, 51) : Color.FromArgb(250, 252, 255);
-                    dgv.AlternatingRowsDefaultCellStyle.ForeColor = textPrimary;
-                    dgv.DefaultCellStyle.SelectionBackColor = dark ? Color.FromArgb(37, 99, 235) : Color.FromArgb(219, 234, 254);
-                    dgv.DefaultCellStyle.SelectionForeColor = dark ? Color.White : Color.FromArgb(30, 58, 138);
-                }
-                else if (ctrl is NumericUpDown num)
-                {
-                    num.BackColor = inputBg;
-                    num.ForeColor = textPrimary;
-                }
-            }
+            page.BackColor = ThemeState.PageBg;
+            ThemeApplier.Apply(page);
         }
 
         // =========================================================================
@@ -719,12 +686,12 @@ namespace KutuphaneYonetimSistemi.Forms
             _txtKitapAra.TextChanged += (s, e) => RefreshBooksTab();
 
             filterBar.Controls.Add(new Label { Text = "Kategori:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(370, 15), AutoSize = true });
-            _cmbFiltreKategori = new ComboBox { Location = new Point(440, 12), Width = 210, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cmbFiltreKategori.SelectedIndexChanged += (s, e) => RefreshBooksTab();
+            _cmbFiltreKategori = new ThemedComboBox { Location = new Point(440, 12), Width = 210, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbFiltreKategori.SelectedIndexChanged += (s, e) => { if (!_comboYukleniyor) RefreshBooksTab(); };
 
             filterBar.Controls.Add(new Label { Text = "Şube:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(670, 15), AutoSize = true });
-            _cmbFiltreSube = new ComboBox { Location = new Point(718, 12), Width = 210, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cmbFiltreSube.SelectedIndexChanged += (s, e) => RefreshBooksTab();
+            _cmbFiltreSube = new ThemedComboBox { Location = new Point(718, 12), Width = 210, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbFiltreSube.SelectedIndexChanged += (s, e) => { if (!_comboYukleniyor) RefreshBooksTab(); };
 
             var btnClear = CreateActionButton("Filtreyi Temizle", new Point(945, 10), new Size(130, 30), Color.FromArgb(100, 116, 139), () =>
             {
@@ -764,7 +731,11 @@ namespace KutuphaneYonetimSistemi.Forms
             AddComboRow(pnlForm, "Kategori:", out _cmbKitapKategori, ref fy);
             AddComboRow(pnlForm, "Yayınevi:", out _cmbKitapYayinevi, ref fy);
             AddComboRow(pnlForm, "Bulunduğu Şube:", out _cmbKitapSube, ref fy);
-            AddComboRow(pnlForm, "Yazar:", out _cmbKitapYazar, ref fy);
+            AddFormRow(pnlForm, "Yazar(lar):", out _txtKitapYazarlar, ref fy, "");
+            _txtKitapYazarlar.ReadOnly = true;
+            _txtKitapYazarlar.Width = 158;
+            _txtKitapYazarlar.PlaceholderText = "Seç düğmesini kullanın";
+            pnlForm.Controls.Add(CreateActionButton("Seç…", new Point(304, fy - 33), new Size(64, 27), Color.FromArgb(71, 85, 105), BtnYazarSec_Click));
             AddFormRow(pnlForm, "Basım Yılı:", out _txtBasimYili, ref fy, "2024");
             AddFormRow(pnlForm, "Sayfa Sayısı:", out _txtSayfaSayisi, ref fy, "350");
             AddFormRow(pnlForm, "Dil:", out _txtDil, ref fy, "Türkçe");
@@ -776,8 +747,9 @@ namespace KutuphaneYonetimSistemi.Forms
             var btnGuncelle = CreateActionButton("Bilgileri Güncelle", new Point(136, fy), new Size(128, 36), Color.FromArgb(37, 99, 235), BtnKitapGuncelle_Click);
             var btnSil = CreateActionButton("Kitabı Sil", new Point(270, fy), new Size(98, 36), Color.FromArgb(220, 38, 38), BtnKitapSil_Click);
             pnlForm.Controls.AddRange(new Control[] { btnEkle, btnGuncelle, btnSil });
-
-            fy += 50;
+            fy += 42;
+            pnlForm.Controls.Add(CreateActionButton("🗂️  Yazar, Yayınevi ve Kategori Kayıtları", new Point(12, fy), new Size(356, 34), Color.FromArgb(71, 85, 105), () => ShowTanimlar(TanimlarForm.Bolum.Yazar)));
+            fy += 48;
             pnlForm.Controls.Add(new Label
             {
                 Text = "Seçili Kitaba Yeni Fiziksel Nüsha Ekle",
@@ -790,7 +762,7 @@ namespace KutuphaneYonetimSistemi.Forms
             fy += 26;
 
             pnlForm.Controls.Add(new Label { Text = "Kondisyon:", Location = new Point(12, fy + 4), AutoSize = true });
-            _cmbKopyaKondisyon = new ComboBox { Location = new Point(140, fy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbKopyaKondisyon = new ThemedComboBox { Location = new Point(140, fy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbKopyaKondisyon.Items.AddRange(new object[] { "Yeni", "İyi", "Orta", "Yıpranmış" });
             _cmbKopyaKondisyon.SelectedIndex = 0;
             pnlForm.Controls.Add(_cmbKopyaKondisyon);
@@ -810,7 +782,7 @@ namespace KutuphaneYonetimSistemi.Forms
             });
             fy += 26;
             pnlForm.Controls.Add(new Label { Text = "Yeni Durum:", Location = new Point(12, fy + 4), AutoSize = true });
-            _cmbKopyaDurum = new ComboBox { Location = new Point(140, fy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbKopyaDurum = new ThemedComboBox { Location = new Point(140, fy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbKopyaDurum.Items.AddRange(new object[] { "Rafta", "Bakımda", "Kayıp" });
             _cmbKopyaDurum.SelectedIndex = 1;
             pnlForm.Controls.Add(_cmbKopyaDurum);
@@ -841,7 +813,7 @@ namespace KutuphaneYonetimSistemi.Forms
             _txtOduncAra.TextChanged += (s, e) => RefreshLoansTab();
 
             filterBar.Controls.Add(new Label { Text = "İşlem Durumu:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(435, 15), AutoSize = true });
-            _cmbOduncDurumFiltre = new ComboBox { Location = new Point(538, 12), Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbOduncDurumFiltre = new ThemedComboBox { Location = new Point(538, 12), Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbOduncDurumFiltre.Items.AddRange(new object[] { "Tümü", "Ödünçte", "Gecikmiş", "İade Edildi" });
             _cmbOduncDurumFiltre.SelectedIndex = 0;
             _cmbOduncDurumFiltre.SelectedIndexChanged += (s, e) => RefreshLoansTab();
@@ -855,6 +827,7 @@ namespace KutuphaneYonetimSistemi.Forms
 
             var cardOdunc = CreateCardPanel("🔄  Ödünç ve İade Kayıtları", out var pnlOduncGrid);
             _dgvOdunc = CreateModernGrid();
+            _dgvOdunc.SelectionChanged += (s, e) => { if (!_tabloYukleniyor) SelectReturnCondition(); };
             pnlOduncGrid.Controls.Add(_dgvOdunc);
 
             var cardCeza = CreateCardPanel("⚠️  Gecikme Cezaları", out var pnlCezaGrid);
@@ -880,7 +853,7 @@ namespace KutuphaneYonetimSistemi.Forms
             AddComboRow(pnlAct, "Okuyucu Üye:", out _cmbOduncUye, ref sy);
             _cmbOduncUye.SelectedIndexChanged += (s, e) => UpdateLoanRuleLabel();
             AddComboRow(pnlAct, "Verilecek Kitap:", out _cmbOduncKitap, ref sy);
-            _cmbOduncKitap.SelectedIndexChanged += (s, e) => PopulateAvailableCopiesForLoan();
+            _cmbOduncKitap.SelectedIndexChanged += (s, e) => { PopulateAvailableCopiesForLoan(); UpdateLoanRuleLabel(); };
             AddComboRow(pnlAct, "Raftaki Nüsha:", out _cmbOduncKopya, ref sy);
 
             // Ödünç süresi ve limiti üyelik türüne göre veritabanından (uyelik_tipleri) gelir; elle girilmez.
@@ -891,10 +864,10 @@ namespace KutuphaneYonetimSistemi.Forms
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8.8F, FontStyle.Regular),
                 Location = new Point(12, sy),
-                Size = new Size(356, 62)
+                Size = new Size(356, 82)
             };
             pnlAct.Controls.Add(_lblOduncKural);
-            sy += 66;
+            sy += 86;
 
             var btnOduncVer = CreateActionButton("📖  Kitap Ödünç Ver", new Point(12, sy), new Size(356, 38), Color.FromArgb(37, 99, 235), BtnSpOduncVer_Click);
             pnlAct.Controls.Add(btnOduncVer);
@@ -912,9 +885,9 @@ namespace KutuphaneYonetimSistemi.Forms
             });
             sy += 28;
 
-            pnlAct.Controls.Add(new Label { Text = "Kitap Durumu:", Font = new Font("Segoe UI", 8.8F, FontStyle.Bold), Location = new Point(12, sy + 4), AutoSize = true });
-            _cmbIadeKondisyon = new ComboBox { Location = new Point(140, sy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cmbIadeKondisyon.Items.AddRange(new object[] { "İyi", "Orta", "Yıpranmış" });
+            pnlAct.Controls.Add(new Label { Text = "Teslim Kondisyonu:", Font = new Font("Segoe UI", 8.8F, FontStyle.Bold), Location = new Point(12, sy + 4), AutoSize = true });
+            _cmbIadeKondisyon = new ThemedComboBox { Location = new Point(140, sy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbIadeKondisyon.Items.AddRange(new object[] { "Yeni", "İyi", "Orta", "Yıpranmış" });
             _cmbIadeKondisyon.SelectedIndex = 0;
             pnlAct.Controls.Add(_cmbIadeKondisyon);
             sy += 36;
@@ -988,7 +961,7 @@ namespace KutuphaneYonetimSistemi.Forms
             AddFormRow(pnlForm, "Telefon:", out _txtUyeTel, ref uy, "");
 
             pnlForm.Controls.Add(new Label { Text = "Doğum Tarihi:", Font = new Font("Segoe UI", 8.8F, FontStyle.Bold), Location = new Point(12, uy + 4), AutoSize = true });
-            _dtpUyeDogum = new DateTimePicker { Location = new Point(140, uy), Width = 228, Format = DateTimePickerFormat.Short, Value = new DateTime(2003, 5, 10) };
+            _dtpUyeDogum = new ThemedDatePicker { Location = new Point(140, uy), Width = 228, Format = DateTimePickerFormat.Short, Value = new DateTime(2003, 5, 10) };
             pnlForm.Controls.Add(_dtpUyeDogum);
             uy += 30;
 
@@ -997,7 +970,7 @@ namespace KutuphaneYonetimSistemi.Forms
             AddFormRow(pnlForm, "Açık Adres:", out _txtUyeAdres, ref uy, "Beşevler Mah.");
 
             pnlForm.Controls.Add(new Label { Text = "Üyelik Türü:", Font = new Font("Segoe UI", 8.8F, FontStyle.Bold), Location = new Point(12, uy + 4), AutoSize = true });
-            _cmbUyeTipi = new ComboBox { Location = new Point(140, uy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbUyeTipi = new ThemedComboBox { Location = new Point(140, uy), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbUyeTipi.Items.AddRange(new object[] { "Standart", "Öğrenci", "Akademisyen", "VIP" });
             _cmbUyeTipi.SelectedIndex = 0;
             pnlForm.Controls.Add(_cmbUyeTipi);
@@ -1008,11 +981,12 @@ namespace KutuphaneYonetimSistemi.Forms
             var btnUyeSil = CreateActionButton("Üyeliği Sonlandır", new Point(257, uy), new Size(111, 35), Color.FromArgb(220, 38, 38), BtnUyeSil_Click);
             pnlForm.Controls.AddRange(new Control[] { btnUyeEkle, btnUyeGuncelle, btnUyeSil });
             uy += 42;
-            pnlForm.Controls.Add(CreateActionButton("🔐  Seçili Üyenin Hesabını Aktif / Pasif Yap", new Point(12, uy), new Size(356, 32), Color.FromArgb(71, 85, 105), BtnUyeAktifPasif_Click));
+            pnlForm.Controls.Add(CreateActionButton("🔐  Hesabı Aktif / Pasif Yap", new Point(12, uy), new Size(196, 34), Color.FromArgb(71, 85, 105), BtnUyeAktifPasif_Click));
+            pnlForm.Controls.Add(CreateActionButton("🔑  Şifreyi Sıfırla", new Point(214, uy), new Size(154, 34), Color.FromArgb(71, 85, 105), BtnUyeSifreSifirla_Click));
             uy += 40;
             pnlForm.Controls.Add(new Label
             {
-                Text = "Yeni üyeye geçici şifre üretilir. Kullanıcı adı ve TC sonradan değiştirilemez.",
+                Text = "Yeni üyeye ve şifresi sıfırlanan üyeye geçici şifre üretilir. Kullanıcı adı ve TC kimlik numarası sonradan değiştirilemez.",
                 Tag = "muted",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8.3F),
@@ -1075,10 +1049,12 @@ namespace KutuphaneYonetimSistemi.Forms
             var cardKat = CreateCardPanel("🗂️  Kitap Kategorileri ve Raf Kodları", out var pnlKatGrid);
             _dgvKategoriler = CreateModernGrid();
             pnlKatGrid.Controls.Add(_dgvKategoriler);
+            pnlKatGrid.Controls.Add(AltDugme("🗂️  Kategorileri Düzenle", TanimlarForm.Bolum.Kategori));
 
             var cardYaz = CreateCardPanel("✍️  Kayıtlı Yazarlar", out var pnlYazGrid);
             _dgvYazarlar = CreateModernGrid();
             pnlYazGrid.Controls.Add(_dgvYazarlar);
+            pnlYazGrid.Controls.Add(AltDugme("✍️  Yazarları Düzenle", TanimlarForm.Bolum.Yazar));
 
             subSplit.Controls.Add(cardKat, 0, 0);
             subSplit.Controls.Add(cardYaz, 1, 0);
@@ -1100,7 +1076,7 @@ namespace KutuphaneYonetimSistemi.Forms
             AddFormRow(pnlForm, "Aylık Maaş (TL):", out _txtPerMaas, ref py, "");
 
             pnlForm.Controls.Add(new Label { Text = "İşe Giriş Tarihi:", Font = new Font("Segoe UI", 8.8F, FontStyle.Bold), Location = new Point(12, py + 4), AutoSize = true });
-            _dtpPerGiris = new DateTimePicker { Location = new Point(140, py), Width = 228, Format = DateTimePickerFormat.Short, Value = new DateTime(2022, 6, 15) };
+            _dtpPerGiris = new ThemedDatePicker { Location = new Point(140, py), Width = 228, Format = DateTimePickerFormat.Short, Value = new DateTime(2022, 6, 15) };
             pnlForm.Controls.Add(_dtpPerGiris);
             py += 38;
 
@@ -1108,7 +1084,12 @@ namespace KutuphaneYonetimSistemi.Forms
             var btnPerGuncelle = CreateActionButton("Güncelle", new Point(133, py), new Size(118, 36), Color.FromArgb(37, 99, 235), BtnPerGuncelle_Click);
             var btnPerSil = CreateActionButton("Görevden Ayır", new Point(257, py), new Size(111, 36), Color.FromArgb(220, 38, 38), BtnPerSil_Click);
             pnlForm.Controls.AddRange(new Control[] { btnPerEkle, btnPerGuncelle, btnPerSil });
-            py += 52;
+            py += 42;
+            pnlForm.Controls.Add(CreateActionButton("🔐  Hesabı Aktif / Pasif Yap", new Point(12, py), new Size(196, 34), Color.FromArgb(71, 85, 105), BtnPerAktifPasif_Click));
+            pnlForm.Controls.Add(CreateActionButton("🔑  Şifreyi Sıfırla", new Point(214, py), new Size(154, 34), Color.FromArgb(71, 85, 105), BtnPerSifreSifirla_Click));
+            py += 40;
+            pnlForm.Controls.Add(CreateActionButton("🏛️  Şube Kayıtlarını Düzenle", new Point(12, py), new Size(356, 34), Color.FromArgb(71, 85, 105), () => ShowTanimlar(TanimlarForm.Bolum.Sube)));
+            py += 48;
 
             var btnKidem = CreateActionButton("📈  Yıllık Kıdem Maaş Güncellemesi Uygula", new Point(12, py), new Size(356, 40), Color.FromArgb(217, 119, 6), BtnSpKidemZammi_Click);
             pnlForm.Controls.Add(btnKidem);
@@ -1136,20 +1117,21 @@ namespace KutuphaneYonetimSistemi.Forms
             // Rapor butonları akış düzeninde dizilir: görünmeyen buton (görevlide personel raporu) boşluk bırakmaz,
             // pencere daraldığında butonlar alt satıra geçer ve kart yüksekliği buna göre büyür.
             var flowRapor = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = Color.White, Margin = Padding.Empty, Padding = Padding.Empty };
-            var btnR1 = CreateActionButton("Gecikmeler ve Cezalar", Point.Empty, new Size(158, 36), Color.FromArgb(217, 119, 6), () => ShowReport(1));
+            var btnR1 = CreateActionButton("Gecikmeler ve Cezalar", Point.Empty, new Size(152, 36), Color.FromArgb(217, 119, 6), () => ShowReport(1));
             var btnR2 = CreateActionButton("Kitap ve Yazarlar", Point.Empty, new Size(138, 36), Color.FromArgb(37, 99, 235), () => ShowReport(2));
             var btnR3 = CreateActionButton("Şube Envanteri", Point.Empty, new Size(122, 36), Color.FromArgb(13, 148, 136), () => ShowReport(3));
-            var btnR4 = CreateActionButton("Personel Görevleri", Point.Empty, new Size(142, 36), Color.FromArgb(29, 78, 216), () => ShowReport(4));
-            var btnR5 = CreateActionButton("Kategori ve Raflar", Point.Empty, new Size(142, 36), Color.FromArgb(109, 40, 217), () => ShowReport(5));
+            var btnR4 = CreateActionButton("Personel Görevleri", Point.Empty, new Size(136, 36), Color.FromArgb(29, 78, 216), () => ShowReport(4));
+            var btnR5 = CreateActionButton("Kategori ve Raflar", Point.Empty, new Size(134, 36), Color.FromArgb(109, 40, 217), () => ShowReport(5));
             var btnR6 = CreateActionButton("Popüler Kitaplar", Point.Empty, new Size(128, 36), Color.FromArgb(190, 24, 93), () => ShowReport(6));
+            var btnR7 = CreateActionButton("Üye Durumları", Point.Empty, new Size(118, 36), Color.FromArgb(71, 85, 105), () => ShowReport(7));
             btnR4.Visible = IsAdmin; // Maaş bilgisi içerir: yalnızca yönetici
-            foreach (var b in new[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6 }) b.Margin = new Padding(0, 6, 6, 6);
-            flowRapor.Controls.AddRange(new Control[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6 });
+            foreach (var b in new[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6, btnR7 }) b.Margin = new Padding(0, 6, 6, 6);
+            flowRapor.Controls.AddRange(new Control[] { btnR1, btnR2, btnR3, btnR4, btnR5, btnR6, btnR7 });
 
             // Ham tablo seçimi (yalnızca yönetici): kartın sağında sabit genişlikte ayrı bir alan
             var pnlTablo = new Panel { Dock = DockStyle.Right, Width = 240, BackColor = Color.White, Visible = IsAdmin };
             var lblTablo = new Label { Text = "Tablo Seçimi:", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(0, 16), AutoSize = true };
-            _cmbTabloSecici = new ComboBox { Location = new Point(92, 12), Width = 148, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbTabloSecici = new ThemedComboBox { Location = new Point(92, 12), Width = 148, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbTabloSecici.Items.AddRange(new object[]
             {
                 "Kitaplar", "Kitap Nüshaları", "Kitap Yazarları", "Yazarlar", "Yayınevleri",
@@ -1219,8 +1201,8 @@ namespace KutuphaneYonetimSistemi.Forms
 
             var filterBar = CreateTopFilterCard();
             filterBar.Controls.Add(new Label { Text = "📚 Kitaba Göre Filtrele:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(16, 16), AutoSize = true });
-            _cmbYorumFiltreKitap = new ComboBox { Location = new Point(172, 13), Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
-            _cmbYorumFiltreKitap.SelectedIndexChanged += (s, e) => RefreshReviewsTab();
+            _cmbYorumFiltreKitap = new ThemedComboBox { Location = new Point(172, 13), Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbYorumFiltreKitap.SelectedIndexChanged += (s, e) => { if (!_comboYukleniyor) RefreshReviewsTab(); };
 
             filterBar.Controls.Add(new Label { Text = "🔍 Yorum Ara:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(480, 16), AutoSize = true });
             _txtYorumAra = new TextBox { Location = new Point(580, 13), Width = 220, PlaceholderText = "Yorum içeriği veya üye ara..." };
@@ -1263,9 +1245,7 @@ namespace KutuphaneYonetimSistemi.Forms
             };
             _lblSeciliYorumDetay = new Label
             {
-                Text = IsMember
-                    ? "Tablodan bir yorum seçerek tamamını okuyabilir, başka okuyucuların yorumlarını beğenebilir veya beğenmeyebilirsiniz. Aynı butona tekrar basmak oyunuzu geri alır."
-                    : "Tablodan bir yorum seçerek tamamını okuyabilirsiniz. Kurallara aykırı (hakaret, reklam, spoiler vb.) yorumları kaldırabilir, yorumu yazan üyeyi yorum bölümünden geçici veya kalıcı olarak engelleyebilirsiniz.",
+                Text = YorumIpucu,
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
                 Dock = DockStyle.Top,
@@ -1322,7 +1302,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 _cmbYorumKitap.SelectedIndexChanged += (s, e) => LoadOwnReviewForSelectedBook();
 
                 pnlForm.Controls.Add(new Label { Text = "Kitap Puanı:", UseMnemonic = false, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(12, ry + 4), AutoSize = true });
-                _cmbYorumPuan = new ComboBox { Font = new Font("Segoe UI", 9.5F), Location = new Point(140, ry), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
+                _cmbYorumPuan = new ThemedComboBox { Font = new Font("Segoe UI", 9.5F), Location = new Point(140, ry), Width = 228, DropDownStyle = ComboBoxStyle.DropDownList };
                 _cmbYorumPuan.Items.AddRange(new object[]
                 {
                     "5 - ⭐⭐⭐⭐⭐ (Mükemmel)",
@@ -1386,7 +1366,8 @@ namespace KutuphaneYonetimSistemi.Forms
                     Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                     ForeColor = Color.FromArgb(37, 99, 235),
                     Dock = DockStyle.Top,
-                    Height = 34,
+                    Height = 40,
+                    Padding = new Padding(0, 0, 0, 7),
                     TextAlign = ContentAlignment.BottomLeft
                 };
                 _dgvEngelliler = CreateModernGrid(); // Dock = Fill
@@ -1505,7 +1486,7 @@ namespace KutuphaneYonetimSistemi.Forms
             pnlRez.Controls.Add(_dgvMyRez);
             pnlRez.Controls.Add(new Label
             {
-                Text = $"Yeni rezervasyonu 'Kitap Kataloğu' sayfasından, tüm nüshaları ödünçte olan kitaplar için yapabilirsiniz (en fazla {PgDatabaseService.MaxBekleyenRezervasyon} bekleyen talep).",
+                Text = $"Rafta nüshası olmayan kitaplar için 'Kitap Kataloğu' sayfasından sıraya girebilirsiniz (en fazla {PgDatabaseService.MaxBekleyenRezervasyon} bekleyen talep). Sıranız gelince kitap {PgDatabaseService.RezervasyonTeslimGun} gün ayrılır; süresinde alınmazsa sıradaki üyeye geçer.",
                 Tag = "muted",
                 UseMnemonic = false,
                 Dock = DockStyle.Top,
@@ -1543,7 +1524,7 @@ namespace KutuphaneYonetimSistemi.Forms
             };
             pnlInfo.Controls.Add(new Label
             {
-                Text = "Ad, soyad, TC kimlik numarası, doğum tarihi ve üyelik türü kimlik doğrulaması gerektirdiğinden yalnızca kütüphane görevlisi tarafından değiştirilebilir.",
+                Text = "Ad, soyad, doğum tarihi ve üyelik türü kimlik kontrolü gerektirdiğinden yalnızca kütüphane görevlisi tarafından değiştirilebilir. Kullanıcı adı ve TC kimlik numarası değiştirilemez.",
                 Tag = "muted",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8.5F),
@@ -1585,34 +1566,25 @@ namespace KutuphaneYonetimSistemi.Forms
                 Size = new Size(356, 300)
             };
             pnl.Controls.Add(_lblKitapDetay);
-            pnl.Controls.Add(CreateActionButton("📅  Bu Kitap İçin Rezervasyon Yap", new Point(12, 318), new Size(356, 40), Color.FromArgb(109, 40, 217), BtnUyeRezervasyon_Click));
+            _btnRezervasyon = CreateActionButton("📅  Bu Kitap İçin Rezervasyon Yap", new Point(12, 318), new Size(356, 40), Color.FromArgb(109, 40, 217), BtnUyeRezervasyon_Click);
+            pnl.Controls.Add(_btnRezervasyon);
             pnl.Controls.Add(new Label
             {
-                Text = "Rafta nüshası olan kitaplar için rezervasyon gerekmez; kütüphaneye gelerek görevliden ödünç alabilirsiniz. Tüm nüshalar ödünçteyse sıraya girersiniz; kitap iade edildiğinde sıradaki üyeye ayrılır.",
+                Text = $"Rafta nüshası olan kitaplar için rezervasyon gerekmez; kütüphaneye gelerek görevliden ödünç alabilirsiniz. Nüsha yoksa sıraya girersiniz; sıra size geldiğinde kitap {PgDatabaseService.RezervasyonTeslimGun} gün boyunca adınıza ayrılır.",
                 Tag = "muted",
                 UseMnemonic = false,
                 Font = new Font("Segoe UI", 8.5F),
                 Location = new Point(12, 366),
-                Size = new Size(356, 70)
+                Size = new Size(356, 84)
             });
         }
 
         private void ShowChangePasswordDialog()
         {
-            using var dlg = new Form
-            {
-                Text = "Şifre Değiştir",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(400, 250),
-                Font = new Font("Segoe UI", 9.5F),
-                BackColor = Color.White
-            };
+            using var dlg = new ThemedDialog("Şifre Değiştir", 400, 236);
             TextBox Row(string label, int y)
             {
-                dlg.Controls.Add(new Label { Text = label, Location = new Point(20, y + 4), AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold) });
+                dlg.Etiket(label, 20, y + 4, kalin: true);
                 var t = new TextBox { Location = new Point(170, y), Width = 205, UseSystemPasswordChar = true };
                 dlg.Controls.Add(t);
                 return t;
@@ -1620,26 +1592,33 @@ namespace KutuphaneYonetimSistemi.Forms
             var txtMevcut = Row("Mevcut Şifre:", 20);
             var txtYeni = Row("Yeni Şifre:", 58);
             var txtTekrar = Row("Yeni Şifre (Tekrar):", 96);
-            dlg.Controls.Add(new Label
-            {
-                Text = "En az 8 karakter; en az bir harf ve bir rakam içermelidir.",
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Location = new Point(20, 134),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 8.5F)
-            });
-            var btnOk = new Button { Text = "Şifreyi Değiştir", Location = new Point(170, 180), Size = new Size(130, 34) };
-            var btnCancel = new Button { Text = "Vazgeç", Location = new Point(306, 180), Size = new Size(70, 34), DialogResult = DialogResult.Cancel };
-            btnOk.Click += (s, e) =>
+            dlg.Etiket("En az 8 karakter; en az bir harf ve bir rakam içermelidir.", 20, 134, tag: "muted");
+            dlg.AcceptButton = dlg.Dugme("Şifreyi Değiştir", 170, 178, 125, Color.FromArgb(37, 99, 235), () =>
             {
                 var res = _db.ChangePassword(txtMevcut.Text, txtYeni.Text, txtTekrar.Text);
                 MessageBox.Show(dlg, res.Message, "Şifre Değiştir", MessageBoxButtons.OK, res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 if (res.Success) dlg.DialogResult = DialogResult.OK;
-            };
-            dlg.Controls.AddRange(new Control[] { btnOk, btnCancel });
-            dlg.AcceptButton = btnOk;
-            dlg.CancelButton = btnCancel;
-            dlg.ShowDialog(this);
+            });
+            dlg.CancelButton = dlg.Dugme("Vazgeç", 301, 178, 74, null, () => dlg.DialogResult = DialogResult.Cancel);
+            dlg.Goster(this);
+        }
+
+        /// <summary>Yazar, yayınevi, kategori ve şube kayıtlarının yönetim penceresini açar.</summary>
+        private void ShowTanimlar(TanimlarForm.Bolum bolum)
+        {
+            using var dlg = new TanimlarForm(_db, bolum, () => CreateModernGrid(kayitli: false));
+            dlg.Goster(this);
+            if (dlg.Degisti) RefreshAllViewsCore(); // formda yarım kalan yazılar (ör. yeni kitap bilgileri) korunur
+        }
+
+        /// <summary>Kart içindeki tablonun altına yerleşen tam genişlikte düğme.</summary>
+        private Panel AltDugme(string metin, TanimlarForm.Bolum bolum)
+        {
+            var pnl = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(0, 8, 0, 0) };
+            var btn = CreateActionButton(metin, Point.Empty, new Size(200, 34), Color.FromArgb(71, 85, 105), () => ShowTanimlar(bolum));
+            btn.Dock = DockStyle.Fill;
+            pnl.Controls.Add(btn);
+            return pnl;
         }
 
         // =========================================================================
@@ -1672,6 +1651,13 @@ namespace KutuphaneYonetimSistemi.Forms
 
         private void RefreshAllViews()
         {
+            _tamYenileme = true;
+            try { RefreshAllViewsCore(); }
+            finally { _tamYenileme = false; }
+        }
+
+        private void RefreshAllViewsCore()
+        {
             PopulateDropdowns();
             if (IsMember)
             {
@@ -1680,7 +1666,6 @@ namespace KutuphaneYonetimSistemi.Forms
                 RefreshMemberLoans();
                 RefreshReviewsTab();
                 RefreshMemberProfile();
-                ApplyAllColumnWeights();
                 return;
             }
             RefreshDashboardTab();
@@ -1688,42 +1673,70 @@ namespace KutuphaneYonetimSistemi.Forms
             RefreshLoansTab();
             RefreshMembersTab();
             RefreshStaffTab();
-            ShowReport(1);
+            RaporuYenile();
             RefreshAuditHistory();
             RefreshReviewsTab();
-            ApplyAllColumnWeights();
+        }
+
+        private static readonly System.Globalization.CultureInfo Turkce = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+        /// <summary>Tabloyu yeni veriyle doldurur; seçili kaydı (ilk sütundaki numaraya göre), sıralamayı ve kaydırma konumunu korur.</summary>
+        private void SetGrid(DataGridView dgv, DataTable dt, params string[] gizliSutunlar)
+        {
+            if (dgv == null) return;
+            string ilkSutun = dgv.Columns.Count > 0 ? dgv.Columns[0].Name : null;
+            object anahtar = ilkSutun != null ? dgv.CurrentRow?.Cells[0].Value : null;
+            int ust = dgv.FirstDisplayedScrollingRowIndex;
+            dt.Locale = Turkce;
+            if (dgv.SortedColumn != null && dt.Columns.Contains(dgv.SortedColumn.Name))
+                dt.DefaultView.Sort = $"[{dgv.SortedColumn.Name}] {(dgv.SortOrder == SortOrder.Descending ? "DESC" : "ASC")}";
+
+            bool onceki = _tabloYukleniyor;
+            _tabloYukleniyor = true;
+            try
+            {
+                dgv.DataSource = dt;
+                foreach (var g in gizliSutunlar) if (dgv.Columns.Contains(g)) dgv.Columns[g].Visible = false;
+                AutoFitColumns(dgv);
+                if (anahtar != null && dgv.Columns.Count > 0 && dgv.Columns[0].Name == ilkSutun)
+                {
+                    var satir = dgv.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => Equals(r.Cells[0].Value, anahtar));
+                    if (satir != null)
+                    {
+                        dgv.CurrentCell = satir.Cells.Cast<DataGridViewCell>().First(c => c.OwningColumn.Visible);
+                        if (ust > 0 && ust < dgv.Rows.Count) try { dgv.FirstDisplayedScrollingRowIndex = ust; } catch (InvalidOperationException) { }
+                    }
+                }
+            }
+            finally { _tabloYukleniyor = onceki; }
+        }
+
+        /// <summary>Seçili satırın ilk sütunundaki kayıt numarası; satır yoksa 0.</summary>
+        private static int SeciliNo(DataGridView dgv) =>
+            dgv?.CurrentRow != null && int.TryParse(dgv.CurrentRow.Cells[0].Value?.ToString(), out int no) ? no : 0;
+
+        /// <summary>Filtre kutusunu yeniden kurar; seçili filtre hâlâ varsa korunur.</summary>
+        private void FiltreDoldur(ComboBox cmb, string tumu, IEnumerable<string> ogeler)
+        {
+            if (cmb == null) return;
+            string prev = cmb.SelectedItem?.ToString();
+            _comboYukleniyor = true;
+            cmb.BeginUpdate();
+            cmb.Items.Clear();
+            cmb.Items.Add(tumu);
+            cmb.Items.AddRange(ogeler.ToArray<object>());
+            cmb.EndUpdate();
+            cmb.SelectedIndex = prev == null ? 0 : Math.Max(0, cmb.Items.IndexOf(prev));
+            _comboYukleniyor = false;
         }
 
         private void PopulateDropdowns()
         {
             var katTable = _db.Db.Tables["kategoriler"];
             var subeTable = _db.Db.Tables["kutuphane_subeleri"];
-            if (_cmbFiltreKategori != null && _cmbFiltreKategori.Items.Count == 0)
-            {
-                _cmbFiltreKategori.Items.Add("Tüm Kategoriler");
-                foreach (DataRow r in katTable.Rows) _cmbFiltreKategori.Items.Add(r["kategori_adi"].ToString());
-                _cmbFiltreKategori.SelectedIndex = 0;
-            }
-            if (_cmbFiltreSube != null && _cmbFiltreSube.Items.Count == 0)
-            {
-                _cmbFiltreSube.Items.Add("Tüm Şubeler");
-                foreach (DataRow r in subeTable.Rows) _cmbFiltreSube.Items.Add(r["sube_adi"].ToString());
-                _cmbFiltreSube.SelectedIndex = 0;
-            }
-
-            // Yorum filtresi her yenilemede yeniden kurulur (yeni eklenen kitaplar da görünsün)
-            if (_cmbYorumFiltreKitap != null)
-            {
-                string prev = _cmbYorumFiltreKitap.SelectedItem?.ToString();
-                _cmbYorumFiltreKitap.BeginUpdate();
-                _cmbYorumFiltreKitap.Items.Clear();
-                _cmbYorumFiltreKitap.Items.Add("Tüm Kitaplar");
-                foreach (DataRow kr in _db.Db.Tables["kitaplar"].Rows)
-                    _cmbYorumFiltreKitap.Items.Add(kr["kitap_adi"].ToString());
-                _cmbYorumFiltreKitap.EndUpdate();
-                int idx = prev != null ? _cmbYorumFiltreKitap.Items.IndexOf(prev) : -1;
-                _cmbYorumFiltreKitap.SelectedIndex = idx >= 0 ? idx : 0;
-            }
+            FiltreDoldur(_cmbFiltreKategori, "Tüm Kategoriler", T("kategoriler").Select(r => r["kategori_adi"].ToString()));
+            FiltreDoldur(_cmbFiltreSube, "Tüm Şubeler", T("kutuphane_subeleri").Select(r => r["sube_adi"].ToString()));
+            FiltreDoldur(_cmbYorumFiltreKitap, "Tüm Kitaplar", T("kitaplar").Select(r => r["kitap_adi"].ToString()));
 
             if (IsMember)
             {
@@ -1742,16 +1755,10 @@ namespace KutuphaneYonetimSistemi.Forms
                 return;
             }
 
-            BindCombo(_cmbKitapKategori, katTable, "kategori_adi", "kategori_id");
-            BindCombo(_cmbKitapYayinevi, _db.Db.Tables["yayinevleri"], "yayinevi_adi", "yayinevi_id");
-            BindCombo(_cmbKitapSube, subeTable, "sube_adi", "sube_id");
-
-            var dtYazarCombo = new DataTable();
-            dtYazarCombo.Columns.Add("yazar_id", typeof(int));
-            dtYazarCombo.Columns.Add("ad_soyad", typeof(string));
-            foreach (DataRow r in T("yazarlar").OrderBy(r => r["yazar_ad"].ToString()))
-                dtYazarCombo.Rows.Add(r["yazar_id"], $"{r["yazar_ad"]} {r["yazar_soyad"]}");
-            BindCombo(_cmbKitapYazar, dtYazarCombo, "ad_soyad", "yazar_id");
+            // Kopya bağlanır: kayıtlar sunucudan yeniden okunurken formdaki seçim ilk satıra kaymaz
+            BindCombo(_cmbKitapKategori, katTable.Copy(), "kategori_adi", "kategori_id");
+            BindCombo(_cmbKitapYayinevi, _db.Db.Tables["yayinevleri"].Copy(), "yayinevi_adi", "yayinevi_id");
+            BindCombo(_cmbKitapSube, subeTable.Copy(), "sube_adi", "sube_id");
 
             // Ödünç ve rezervasyon için yalnızca hesabı AKTİF olan üyeler listelenir
             var kulRows = T("kullanicilar").ToDictionary(r => ToInt(r["kullanici_id"]), r => r);
@@ -1835,10 +1842,13 @@ namespace KutuphaneYonetimSistemi.Forms
             var ur = T("uyeler").FirstOrDefault(r => ToInt(r["uye_id"]) == uyeId);
             if (ur == null) { _lblOduncKural.Text = $"İşlemi yapan görevli: {U?.AdSoyad}"; return; }
             var kural = _db.GetUyelikKuraliByUye(uyeId);
-            decimal borc = Convert.ToDecimal(ur["toplam_ceza_borcu"]);
+            int kitapId = SelectedId(_cmbOduncKitap);
+            string engel = kitapId > 0 ? _db.CheckLoanEligibility(uyeId, kitapId) : _db.UyeOduncEngeli(uyeId);
             _lblOduncKural.Text =
                 $"Üyelik: {kural.Tip} · Limit {ToInt(ur["aktif_odunc_sayisi"])}/{kural.MaxOdunc} kitap · Süre {kural.SureGun} gün" +
-                (borc > 0 ? $"\n⚠ Ödenmemiş ceza borcu: {borc:N2} TL" : "\nCeza borcu yok") +
+                (engel != null ? $"\n⚠ {engel}"
+                    : kitapId > 0 && SelectedId(_cmbOduncKopya) == 0 ? "\n⚠ Rafta nüsha yok; üye için rezervasyon oluşturabilirsiniz"
+                    : "\n✔ Üyenin bu kitabı almasına engel yok") +
                 $"\nİşlemi yapan görevli: {U?.AdSoyad}";
         }
 
@@ -1846,7 +1856,9 @@ namespace KutuphaneYonetimSistemi.Forms
         {
             if (_kpiKitap == null) return;
             int topKitap = T("kitaplar").Count();
-            int topNusha = T("kitap_kopyalari").Count();
+            // Kayıp nüshalar envanterden düşülür; böylece kart ile şube toplamları aynı sayıyı gösterir
+            int kayip = T("kitap_kopyalari").Count(r => r["kopya_durumu"].ToString() == "Kayıp");
+            int topNusha = T("kitap_kopyalari").Count() - kayip;
             int raftaNusha = T("kitap_kopyalari").Count(r => r["kopya_durumu"].ToString() == "Rafta");
             var aktifKul = new HashSet<int>(T("kullanicilar").Where(r => r["aktif_mi"] == DBNull.Value || Convert.ToBoolean(r["aktif_mi"])).Select(r => ToInt(r["kullanici_id"])));
             int aktifUye = T("uyeler").Count(r => aktifKul.Contains(ToInt(r["kullanici_id"])));
@@ -1856,6 +1868,8 @@ namespace KutuphaneYonetimSistemi.Forms
             int bekleyenRez = T("rezervasyonlar").Count(r => r["rezervasyon_durumu"].ToString() == "Beklemede");
 
             _kpiKitap.Text = $"{topKitap} Kitap ({topNusha} Nüsha)";
+            if (_kpiKitap.Parent?.Controls["kpiAlt"] is Label kpiKitapAlt)
+                kpiKitapAlt.Text = kayip > 0 ? $"{kayip} kayıp nüsha hariç" : "Katalog ve nüsha sayısı";
             _kpiMevcut.Text = $"{raftaNusha} Nüsha Rafta";
             _kpiUye.Text = $"{aktifUye} Aktif Üye";
             _kpiOdunc.Text = $"{aktifOdunc} Kitap Ödünçte";
@@ -1873,17 +1887,17 @@ namespace KutuphaneYonetimSistemi.Forms
             dtSube.Columns.Add("Toplam Nüsha", typeof(int));
             foreach (DataRow sr in T("kutuphane_subeleri"))
                 dtSube.Rows.Add(sr["sube_id"], sr["sube_adi"], $"{sr["sehir"]} / {sr["ilce"]}", sr["telefon"], sr["toplam_kitap_sayisi"]);
-            _dgvDashSubeler.DataSource = dtSube;
+            SetGrid(_dgvDashSubeler, dtSube);
 
-            _dgvDashOdunc.DataSource = BuildCleanLoanTable("", "Tümü");
-            _dgvDashLogs.DataSource = BuildCleanAuditTable(8);
+            SetGrid(_dgvDashOdunc, BuildCleanLoanTable("", "Tümü"));
+            SetGrid(_dgvDashLogs, BuildCleanAuditTable(8));
         }
 
         private void RefreshBooksTab()
         {
             if (_dgvKitaplar == null) return;
-            string q = (_txtKitapAra?.Text ?? "").Trim().ToLowerInvariant();
-            string katFilter = _cmbFiltreKategori?.SelectedIndex > 0 ? _cmbFiltreKategori.SelectedItem.ToString() : "";
+            string q = _txtKitapAra?.Text;
+            var katFilter = _cmbFiltreKategori?.SelectedIndex > 0 ? KategoriVeAltlari(_cmbFiltreKategori.SelectedItem.ToString()) : null;
             string subeFilter = _cmbFiltreSube?.SelectedIndex > 0 ? _cmbFiltreSube.SelectedItem.ToString() : "";
 
             var dt = new DataTable();
@@ -1912,31 +1926,33 @@ namespace KutuphaneYonetimSistemi.Forms
                 string katAdi = katMap.GetValueOrDefault(ToInt(kr["kategori_id"]), "");
                 string yayAdi = yayMap.GetValueOrDefault(ToInt(kr["yayinevi_id"]), "");
                 string subeAdi = subeMap.GetValueOrDefault(ToInt(kr["sube_id"]), "");
-                var yazarAdlari = T("kitap_yazarlari").Where(x => ToInt(x["kitap_id"]) == kid)
-                    .Select(x => yazMap.GetValueOrDefault(ToInt(x["yazar_id"]), "")).ToList();
+                var yazarAdlari = _db.GetBookAuthorIds(kid).Select(y => yazMap.GetValueOrDefault(y, "")).ToList();
                 string yazarStr = yazarAdlari.Count > 0 ? string.Join(", ", yazarAdlari) : "-";
 
-                if (!string.IsNullOrEmpty(katFilter) && katAdi != katFilter) continue;
+                if (katFilter != null && !katFilter.Contains(ToInt(kr["kategori_id"]))) continue;
                 if (!string.IsNullOrEmpty(subeFilter) && subeAdi != subeFilter) continue;
-                if (!string.IsNullOrEmpty(q) &&
-                    !kr["kitap_adi"].ToString().ToLowerInvariant().Contains(q) &&
-                    !kr["isbn"].ToString().ToLowerInvariant().Contains(q) &&
-                    !yazarStr.ToLowerInvariant().Contains(q))
-                    continue;
+                if (!AramaMetni.Eslesir(q, kr["kitap_adi"].ToString(), yazarStr) && !AramaMetni.IsbnEslesir(q, kr["isbn"].ToString())) continue;
 
                 string puan = puanlar.TryGetValue(kid, out var p) ? $"⭐ {p.Ortalama:F1} ({p.Adet})" : "-";
                 dt.Rows.Add(kid, kr["isbn"], kr["kitap_adi"], yazarStr, katAdi, yayAdi, subeAdi, kr["basim_yili"], kr["sayfa_sayisi"], kr["toplam_adet"], kr["mevcut_adet"], puan);
             }
 
-            _dgvKitaplar.DataSource = dt;
-            if (IsMember)
+            // Okuyucu için sadeleştirilmiş katalog görünümü
+            SetGrid(_dgvKitaplar, dt, IsMember ? new[] { "ISBN", "Yayınevi", "Sayfa" } : Array.Empty<string>());
+            LoadSelectedBook(formuYenile: _tamYenileme);
+        }
+
+        /// <summary>Kategori ve altındaki tüm alt kategoriler: "Edebiyat" seçildiğinde alt kategorilerdeki kitaplar da listelenir.</summary>
+        private HashSet<int> KategoriVeAltlari(string kategoriAdi)
+        {
+            var sonuc = new HashSet<int>(T("kategoriler").Where(k => k["kategori_adi"].ToString() == kategoriAdi).Select(k => ToInt(k["kategori_id"])));
+            int onceki;
+            do
             {
-                // Okuyucu için sadeleştirilmiş katalog görünümü
-                foreach (var col in new[] { "ISBN", "Yayınevi", "Sayfa" })
-                    if (_dgvKitaplar.Columns.Contains(col)) _dgvKitaplar.Columns[col].Visible = false;
-            }
-            RefreshSelectedBookCopies(_seciliKitapId);
-            if (IsMember) UpdateMemberBookDetail();
+                onceki = sonuc.Count;
+                sonuc.UnionWith(T("kategoriler").Where(k => sonuc.Contains(ToInt(k["ust_kategori_id"]))).Select(k => ToInt(k["kategori_id"])).ToList());
+            } while (sonuc.Count > onceki);
+            return sonuc;
         }
 
         private void RefreshSelectedBookCopies(int kitapId)
@@ -1961,20 +1977,23 @@ namespace KutuphaneYonetimSistemi.Forms
                     dt.Rows.Add(kr["kopya_no"], kr["barkod_no"], kr["kondisyon_durumu"], kr["kopya_durumu"], kr["raf_konumu"],
                         aktifOdunc.GetValueOrDefault(ToInt(kr["kopya_no"]), "-"));
             }
-            _dgvKopyalar.DataSource = dt;
+            SetGrid(_dgvKopyalar, dt);
         }
 
         private void UpdateMemberBookDetail()
         {
             if (_lblKitapDetay == null) return;
             var kr = T("kitaplar").FirstOrDefault(r => ToInt(r["kitap_id"]) == _seciliKitapId);
-            if (kr == null) { _lblKitapDetay.Text = "Listeden bir kitap seçin."; return; }
+            if (kr == null)
+            {
+                _lblKitapDetay.Text = _dgvKitaplar.Rows.Count == 0 ? "Aramanıza uygun kitap bulunamadı." : "Listeden bir kitap seçin.";
+                _btnRezervasyon.Enabled = false;
+                return;
+            }
 
             int uyeId = U.UyeId.Value;
             int rafta = ToInt(kr["mevcut_adet"]);
-            var yazar = string.Join(", ", T("kitap_yazarlari").Where(x => ToInt(x["kitap_id"]) == _seciliKitapId)
-                .Select(x => T("yazarlar").FirstOrDefault(y => ToInt(y["yazar_id"]) == ToInt(x["yazar_id"])))
-                .Where(y => y != null).Select(y => $"{y["yazar_ad"]} {y["yazar_soyad"]}"));
+            var yazar = YazarAdlari(_db.GetBookAuthorIds(_seciliKitapId));
             var sube = T("kutuphane_subeleri").FirstOrDefault(s => ToInt(s["sube_id"]) == ToInt(kr["sube_id"]))?["sube_adi"];
             var puanlar = _db.GetBookRatings();
             string puan = puanlar.TryGetValue(_seciliKitapId, out var p) ? $"⭐ {p.Ortalama:F1} / 5  ({p.Adet} yorum)" : "Henüz yorum yok";
@@ -1986,12 +2005,23 @@ namespace KutuphaneYonetimSistemi.Forms
             bool bendeMi = T("odunc_islemleri").Any(o => ToInt(o["kitap_id"]) == _seciliKitapId && ToInt(o["uye_id"]) == uyeId && o["odunc_durumu"].ToString() != "İade Edildi");
             var benimRez = T("rezervasyonlar").FirstOrDefault(r => ToInt(r["kitap_id"]) == _seciliKitapId && ToInt(r["uye_id"]) == uyeId && r["rezervasyon_durumu"].ToString() == "Beklemede");
 
+            int serbest = rafta - _db.AyrilanNushaSayisi(_seciliKitapId);
+            var nushalar = T("kitap_kopyalari").Where(r => ToInt(r["kitap_id"]) == _seciliKitapId).Select(r => r["kopya_durumu"].ToString()).ToList();
+            string siraNotu = $"\nSırada bekleyen: {bekleyen} kişi — rezervasyon yapabilirsiniz.";
             string durum;
             if (bendeMi) durum = "📗 Bu kitap şu an sizde.";
-            else if (benimRez != null) durum = $"⏳ Rezervasyon sıranız: {_db.GetReservationQueuePosition(ToInt(benimRez["rezervasyon_id"]))}. sıra";
-            else if (rafta > 0) durum = $"✅ Rafta {rafta} nüsha var — kütüphaneye gelerek ödünç alabilirsiniz.";
-            else durum = $"⛔ Tüm nüshalar ödünçte. En erken dönüş: {(enYakinDonus == default ? "-" : enYakinDonus.ToString("dd.MM.yyyy"))}" +
-                         $"\nSırada bekleyen: {bekleyen} kişi — rezervasyon yapabilirsiniz.";
+            else if (benimRez != null && benimRez["gecerlilik_bitis_tarihi"] != DBNull.Value)
+                durum = $"🎉 Bu kitap adınıza ayrıldı. {Tarih(benimRez["gecerlilik_bitis_tarihi"])} tarihine kadar kütüphaneden teslim alabilirsiniz.";
+            else if (benimRez != null)
+                durum = $"⏳ Rezervasyon sıranız: {_db.GetReservationQueuePosition(ToInt(benimRez["rezervasyon_id"]))}. sıra" +
+                        (_db.UyeOduncEngeli(uyeId) != null ? "\n⚠ Ceza borcu, geciken kitap veya dolu limit nedeniyle şu anda kitap alamazsınız; bu durum giderilene kadar kitap sizden sonraki üyeye ayrılır." : "");
+            else if (serbest > 0) durum = $"✅ Rafta {serbest} nüsha var — kütüphaneye gelerek ödünç alabilirsiniz.";
+            else if (rafta > 0) durum = "🔖 Raftaki nüsha sıradaki üyeye ayrıldı." + siraNotu;
+            else if (nushalar.Contains("Ödünçte"))
+                durum = (enYakinDonus < DateTime.Today ? $"⛔ Tüm nüshalar ödünçte. Beklenen iade tarihi geçti: {enYakinDonus:dd.MM.yyyy}" : $"⛔ Tüm nüshalar ödünçte. En erken dönüş: {enYakinDonus:dd.MM.yyyy}") + siraNotu;
+            else if (nushalar.Contains("Bakımda")) durum = "🔧 Kitabın nüshaları şu anda bakımda." + siraNotu;
+            else durum = "🚫 Kütüphanede bu kitabın kullanılabilir nüshası yok; bu nedenle rezervasyon yapılamaz.";
+            _btnRezervasyon.Enabled = !bendeMi && benimRez == null && serbest <= 0 && nushalar.Any(n => n != "Kayıp");
 
             _lblKitapDetay.Text =
                 $"📖 {kr["kitap_adi"]}\n\n" +
@@ -2022,7 +2052,6 @@ namespace KutuphaneYonetimSistemi.Forms
             var kitMap = KitapAdMap();
             var perMap = T("personeller").ToDictionary(r => ToInt(r["personel_id"]), r => kulMap.GetValueOrDefault(ToInt(r["kullanici_id"]), ""));
 
-            string q = (search ?? "").Trim().ToLowerInvariant();
             foreach (DataRow or in T("odunc_islemleri").OrderByDescending(r => ToInt(r["odunc_id"])))
             {
                 string durum = or["odunc_durumu"].ToString();
@@ -2031,7 +2060,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 string uyeStr = uyeMap.GetValueOrDefault(ToInt(or["uye_id"]), "");
                 string kitStr = kitMap.GetValueOrDefault(ToInt(or["kitap_id"]), "");
                 string perStr = perMap.GetValueOrDefault(ToInt(or["teslim_eden_personel_id"]), "");
-                if (!string.IsNullOrEmpty(q) && !uyeStr.ToLowerInvariant().Contains(q) && !kitStr.ToLowerInvariant().Contains(q)) continue;
+                if (!AramaMetni.Eslesir(search, uyeStr, kitStr)) continue;
 
                 dt.Rows.Add(or["odunc_id"], uyeStr, kitStr, or["kopya_no"], perStr,
                     Tarih(or["odunc_tarihi"]), Tarih(or["son_iade_tarihi"]),
@@ -2044,8 +2073,9 @@ namespace KutuphaneYonetimSistemi.Forms
         private void RefreshLoansTab()
         {
             if (_dgvOdunc == null) return;
-            _dgvOdunc.DataSource = BuildCleanLoanTable(_txtOduncAra?.Text ?? "", _cmbOduncDurumFiltre?.SelectedItem?.ToString() ?? "Tümü");
-            _dgvCezalar.DataSource = BuildFineTable(null);
+            SetGrid(_dgvOdunc, BuildCleanLoanTable(_txtOduncAra?.Text ?? "", _cmbOduncDurumFiltre?.SelectedItem?.ToString() ?? "Tümü"));
+            SetGrid(_dgvCezalar, BuildFineTable(null));
+            SelectReturnCondition();
         }
 
         private DataTable BuildFineTable(int? sadeceUyeId)
@@ -2088,7 +2118,7 @@ namespace KutuphaneYonetimSistemi.Forms
         private void RefreshMembersTab()
         {
             if (_dgvUyeler == null) return;
-            string q = (_txtUyeAra?.Text ?? "").Trim().ToLowerInvariant();
+            string q = _txtUyeAra?.Text;
             var dt = new DataTable();
             dt.Columns.Add("No", typeof(int));
             dt.Columns.Add("Üyelik No", typeof(string));
@@ -2109,9 +2139,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 string adSoyad = $"{kr["ad"]} {kr["soyad"]}";
                 string tc = kr["tc_kimlik_no"].ToString();
                 string uNo = ur["uyelik_no"].ToString();
-                if (!string.IsNullOrEmpty(q) && !adSoyad.ToLowerInvariant().Contains(q) && !tc.Contains(q) &&
-                    !uNo.ToLowerInvariant().Contains(q) && !kr["kullanici_adi"].ToString().ToLowerInvariant().Contains(q))
-                    continue;
+                if (!AramaMetni.Eslesir(q, adSoyad, tc, uNo, kr["kullanici_adi"].ToString(), kr["telefon"].ToString())) continue;
 
                 bool aktif = kr["aktif_mi"] == DBNull.Value || Convert.ToBoolean(kr["aktif_mi"]);
                 var kural = _db.GetUyelikKurali(ur["uyelik_tipi"].ToString());
@@ -2119,8 +2147,10 @@ namespace KutuphaneYonetimSistemi.Forms
                     $"{ToInt(ur["aktif_odunc_sayisi"])} / {kural.MaxOdunc}", $"{Convert.ToDecimal(ur["toplam_ceza_borcu"]):N2} TL",
                     aktif ? "Aktif" : "Pasif");
             }
-            _dgvUyeler.DataSource = dt;
-            _dgvRezervasyonlar.DataSource = BuildReservationTable(null);
+            SetGrid(_dgvUyeler, dt);
+            LoadSelectedMember(formuYenile: _tamYenileme);
+
+            SetGrid(_dgvRezervasyonlar, BuildReservationTable(null));
         }
 
         private DataTable BuildReservationTable(int? sadeceUyeId)
@@ -2130,7 +2160,7 @@ namespace KutuphaneYonetimSistemi.Forms
             if (sadeceUyeId == null) dtRez.Columns.Add("Üye Adı Soyadı", typeof(string));
             dtRez.Columns.Add("Kitap Adı", typeof(string));
             dtRez.Columns.Add("Talep Tarihi", typeof(string));
-            dtRez.Columns.Add("Geçerlilik", typeof(string));
+            dtRez.Columns.Add("Teslim Alma", typeof(string));
             dtRez.Columns.Add("Sıra", typeof(string));
             dtRez.Columns.Add("Durum", typeof(string));
 
@@ -2145,7 +2175,10 @@ namespace KutuphaneYonetimSistemi.Forms
                 if (sadeceUyeId == null) row.Add(uyeAdMap.GetValueOrDefault(ToInt(rr["uye_id"]), ""));
                 row.Add(kitMap.GetValueOrDefault(ToInt(rr["kitap_id"]), ""));
                 row.Add(Tarih(rr["talep_tarihi"], "dd.MM.yyyy HH:mm"));
-                row.Add(Tarih(rr["gecerlilik_bitis_tarihi"]));
+                bool ayrildi = rr["gecerlilik_bitis_tarihi"] != DBNull.Value;
+                row.Add(rr["rezervasyon_durumu"].ToString() == "Beklemede"
+                    ? (ayrildi ? $"Ayrıldı, son gün {Tarih(rr["gecerlilik_bitis_tarihi"])}" : "Sırası bekleniyor")
+                    : Tarih(rr["gecerlilik_bitis_tarihi"]));
                 row.Add(sira > 0 ? $"{sira}. sıra" : "-");
                 row.Add(rr["rezervasyon_durumu"].ToString());
                 dtRez.Rows.Add(row.ToArray());
@@ -2157,7 +2190,8 @@ namespace KutuphaneYonetimSistemi.Forms
         {
             var dt = BuildStaffTable();
             if (_dgvPersoneller == null) return;
-            _dgvPersoneller.DataSource = dt;
+            SetGrid(_dgvPersoneller, dt);
+            LoadSelectedStaff(formuYenile: _tamYenileme);
 
             var dtKat = new DataTable();
             dtKat.Columns.Add("No", typeof(int));
@@ -2166,7 +2200,7 @@ namespace KutuphaneYonetimSistemi.Forms
             dtKat.Columns.Add("Açıklama", typeof(string));
             foreach (DataRow kr in T("kategoriler"))
                 dtKat.Rows.Add(kr["kategori_id"], kr["kategori_adi"], kr["raf_kodu"], kr["aciklama"]);
-            _dgvKategoriler.DataSource = dtKat;
+            SetGrid(_dgvKategoriler, dtKat);
 
             var dtYaz = new DataTable();
             dtYaz.Columns.Add("No", typeof(int));
@@ -2175,7 +2209,7 @@ namespace KutuphaneYonetimSistemi.Forms
             dtYaz.Columns.Add("Doğum Yılı", typeof(string));
             foreach (DataRow yr in T("yazarlar"))
                 dtYaz.Rows.Add(yr["yazar_id"], $"{yr["yazar_ad"]} {yr["yazar_soyad"]}", yr["ulke"], yr["dogum_yili"] == DBNull.Value ? "-" : yr["dogum_yili"].ToString());
-            _dgvYazarlar.DataSource = dtYaz;
+            SetGrid(_dgvYazarlar, dtYaz);
         }
 
         private DataTable BuildStaffTable()
@@ -2202,7 +2236,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 kulRows.TryGetValue(ToInt(pr["kullanici_id"]), out var kr);
                 string yonStr = pr["yonetici_id"] == DBNull.Value ? "— (En üst yönetici)" : perAdMap.GetValueOrDefault(ToInt(pr["yonetici_id"]), "-");
                 DateTime giris = Convert.ToDateTime(pr["ise_giris_tarihi"]);
-                int kidem = Math.Max(0, (int)((DateTime.Today - giris).TotalDays / 365.25));
+                int kidem = Math.Max(0, PgDatabaseService.YasHesapla(giris)); // tamamlanan tam yıl
                 bool aktif = kr == null || kr["aktif_mi"] == DBNull.Value || Convert.ToBoolean(kr["aktif_mi"]);
                 dt.Rows.Add(pr["personel_id"], pr["sicil_no"], perAdMap.GetValueOrDefault(ToInt(pr["personel_id"]), ""),
                     pr["unvan"], subeMap.GetValueOrDefault(ToInt(pr["sube_id"]), ""), yonStr,
@@ -2225,7 +2259,7 @@ namespace KutuphaneYonetimSistemi.Forms
             foreach (DataRow lr in T("sistem_loglari").OrderByDescending(r => ToInt(r["log_id"])).Take(maxRows))
             {
                 string kul = lr["kullanici_id"] == DBNull.Value ? "sistem" : kulMap.GetValueOrDefault(ToInt(lr["kullanici_id"]), "-");
-                dt.Rows.Add(lr["log_id"], kul, lr["islem_tipi"], lr["ilgili_tablo"], lr["aciklama"], Tarih(lr["islem_zamani"], "dd.MM.yyyy HH:mm"));
+                dt.Rows.Add(lr["log_id"], kul, KayitMetinleri.Islem(lr["islem_tipi"]), KayitMetinleri.Bolum(lr["ilgili_tablo"]), KayitMetinleri.Aciklama(lr["aciklama"]), Tarih(lr["islem_zamani"], "dd.MM.yyyy HH:mm"));
             }
             return dt;
         }
@@ -2233,151 +2267,50 @@ namespace KutuphaneYonetimSistemi.Forms
         private void RefreshAuditHistory()
         {
             if (_dgvIslemGecmisi == null) return;
-            _dgvIslemGecmisi.DataSource = BuildCleanAuditTable(100);
+            SetGrid(_dgvIslemGecmisi, BuildCleanAuditTable(100));
         }
 
         private void ShowReport(int repNo)
         {
-            if (_dgvRaporSonuc == null) return;
-            var dt = new DataTable();
-            if (repNo == 1)
-            {
-                _lblAktifRaporBaslik.Text = "📊  Rapor 1: Geciken Ödünçler ve Ödenmemiş Cezalar";
-                dt.Columns.Add("İşlem No", typeof(int));
-                dt.Columns.Add("Üye", typeof(string));
-                dt.Columns.Add("Telefon", typeof(string));
-                dt.Columns.Add("Kitap", typeof(string));
-                dt.Columns.Add("Son İade Tarihi", typeof(string));
-                dt.Columns.Add("Gecikme (Gün)", typeof(int));
-                dt.Columns.Add("Tahmini / Kesin Ceza", typeof(string));
-                dt.Columns.Add("Durum", typeof(string));
+            _aktifRapor = repNo;
+            _aktifTablo = -1;
+            if (_cmbTabloSecici != null) _cmbTabloSecici.SelectedIndex = -1;
+            RaporuYenile();
+        }
 
-                var kulRows = T("kullanicilar").ToDictionary(r => ToInt(r["kullanici_id"]), r => r);
-                var uyeKul = T("uyeler").ToDictionary(r => ToInt(r["uye_id"]), r => ToInt(r["kullanici_id"]));
-                var kitMap = KitapAdMap();
-                var cezaMap = T("cezalar").GroupBy(c => ToInt(c["odunc_id"])).ToDictionary(g => g.Key, g => g.First());
+        private static readonly string[] HamTablolar =
+        {
+            "kitaplar", "kitap_kopyalari", "kitap_yazarlari", "yazarlar", "yayinevleri",
+            "kategoriler", "odunc_islemleri", "cezalar", "rezervasyonlar",
+            "uyeler", "personeller", "kutuphane_subeleri", "kullanicilar", "roller", "sistem_loglari", "kitap_yorumlari",
+            "yorum_oylari", "uyelik_tipleri", "yorum_engelleri"
+        };
 
-                foreach (DataRow o in T("odunc_islemleri").OrderBy(r => Convert.ToDateTime(r["son_iade_tarihi"])))
-                {
-                    int oid = ToInt(o["odunc_id"]);
-                    bool iade = o["odunc_durumu"].ToString() == "İade Edildi";
-                    DateTime son = Convert.ToDateTime(o["son_iade_tarihi"]);
-                    cezaMap.TryGetValue(oid, out var ceza);
-                    bool cezaOdenmedi = ceza != null && !Convert.ToBoolean(ceza["odeme_durumu"]);
-                    bool geciken = !iade && son < DateTime.Today;
-                    if (!geciken && !cezaOdenmedi) continue;
-
-                    kulRows.TryGetValue(uyeKul.GetValueOrDefault(ToInt(o["uye_id"])), out var kr);
-                    int gun = geciken ? (DateTime.Today - son).Days : ToInt(ceza?["gecikme_gun_sayisi"]);
-                    decimal tutar = ceza != null ? Convert.ToDecimal(ceza["toplam_ceza_tutari"]) : gun * PgDatabaseService.GunlukCezaTutari;
-                    dt.Rows.Add(oid, kr != null ? $"{kr["ad"]} {kr["soyad"]}" : "", kr?["telefon"]?.ToString() ?? "",
-                        kitMap.GetValueOrDefault(ToInt(o["kitap_id"]), ""), son.ToString("dd.MM.yyyy"), gun,
-                        $"{tutar:N2} TL" + (ceza == null ? " (tahmini)" : ""),
-                        geciken ? "İade edilmedi — gecikmiş" : "İade edildi — ceza ödenmedi");
-                }
-            }
-            else if (repNo == 2)
+        /// <summary>Seçili raporu (veya ham tabloyu) yeniler. Rapor sorgusu yalnızca rapor sayfası açıkken çalıştırılır.</summary>
+        private void RaporuYenile()
+        {
+            if (_dgvRaporSonuc == null || _activePageIndex != _raporSayfasi) return;
+            if (_aktifTablo >= 0)
             {
-                _lblAktifRaporBaslik.Text = "📊  Rapor 2: Kitap ve Yazar Eşleşme Listesi";
-                dt.Columns.Add("Kitap No", typeof(int));
-                dt.Columns.Add("ISBN", typeof(string));
-                dt.Columns.Add("Kitap Adı", typeof(string));
-                dt.Columns.Add("Yazar Adı Soyadı", typeof(string));
-                dt.Columns.Add("Ülke", typeof(string));
-                dt.Columns.Add("Katkı Rolü", typeof(string));
-
-                var kitMap = T("kitaplar").ToDictionary(r => ToInt(r["kitap_id"]), r => r);
-                var yazMap = T("yazarlar").ToDictionary(r => ToInt(r["yazar_id"]), r => r);
-                foreach (DataRow ky in T("kitap_yazarlari"))
-                {
-                    if (!kitMap.TryGetValue(ToInt(ky["kitap_id"]), out var kr) || !yazMap.TryGetValue(ToInt(ky["yazar_id"]), out var yr)) continue;
-                    dt.Rows.Add(kr["kitap_id"], kr["isbn"], kr["kitap_adi"], $"{yr["yazar_ad"]} {yr["yazar_soyad"]}", yr["ulke"], ky["katki_rolu"]);
-                }
+                var ham = _db.GetTableForDisplay(HamTablolar[_aktifTablo]);
+                _lblAktifRaporBaslik.Text = $"📊  Ham Tablo Görünümü: {HamTablolar[_aktifTablo]} ({ham.Rows.Count} kayıt)";
+                SetGrid(_dgvRaporSonuc, ham);
+                return;
             }
-            else if (repNo == 3)
-            {
-                _lblAktifRaporBaslik.Text = "📊  Rapor 3: Şube Bazlı Kitap, Nüsha ve Personel Özeti";
-                dt.Columns.Add("Şube No", typeof(int));
-                dt.Columns.Add("Şube Adı", typeof(string));
-                dt.Columns.Add("Şehir / İlçe", typeof(string));
-                dt.Columns.Add("Farklı Kitap Sayısı", typeof(int));
-                dt.Columns.Add("Toplam Nüsha", typeof(int));
-                dt.Columns.Add("Raftaki Nüsha", typeof(int));
-                dt.Columns.Add("Personel Sayısı", typeof(int));
-                foreach (DataRow sr in T("kutuphane_subeleri"))
-                {
-                    int sid = ToInt(sr["sube_id"]);
-                    var subeKitaplari = T("kitaplar").Where(r => ToInt(r["sube_id"]) == sid).ToList();
-                    dt.Rows.Add(sid, sr["sube_adi"], $"{sr["sehir"]} / {sr["ilce"]}", subeKitaplari.Count, sr["toplam_kitap_sayisi"],
-                        subeKitaplari.Sum(r => ToInt(r["mevcut_adet"])), T("personeller").Count(r => ToInt(r["sube_id"]) == sid));
-                }
-            }
-            else if (repNo == 4)
-            {
-                if (!IsAdmin) return; // maaş bilgisi içerir
-                _lblAktifRaporBaslik.Text = "📊  Rapor 4: Kütüphane Personelleri ve Yönetici Listesi";
-                dt = BuildStaffTable();
-            }
-            else if (repNo == 5)
-            {
-                _lblAktifRaporBaslik.Text = "📊  Rapor 5: Üst ve Alt Kitap Kategorileri Listesi";
-                dt.Columns.Add("Kategori No", typeof(int));
-                dt.Columns.Add("Üst Kategori", typeof(string));
-                dt.Columns.Add("Kategori Adı", typeof(string));
-                dt.Columns.Add("Raf Kodu", typeof(string));
-                dt.Columns.Add("Açıklama", typeof(string));
-                var katMap = T("kategoriler").ToDictionary(r => ToInt(r["kategori_id"]), r => r["kategori_adi"].ToString());
-                foreach (DataRow kr in T("kategoriler"))
-                {
-                    string ust = kr["ust_kategori_id"] == DBNull.Value ? "Ana Kategori" : katMap.GetValueOrDefault(ToInt(kr["ust_kategori_id"]), "-");
-                    dt.Rows.Add(kr["kategori_id"], ust, kr["kategori_adi"], kr["raf_kodu"], kr["aciklama"]);
-                }
-            }
-            else if (repNo == 6)
-            {
-                _lblAktifRaporBaslik.Text = "📊  Rapor 6: En Çok Ödünç Alınan ve En Beğenilen Kitaplar";
-                dt.Columns.Add("Sıra", typeof(int));
-                dt.Columns.Add("Kitap Adı", typeof(string));
-                dt.Columns.Add("Toplam Ödünç", typeof(int));
-                dt.Columns.Add("Şu An Ödünçte", typeof(int));
-                dt.Columns.Add("Bekleyen Rezervasyon", typeof(int));
-                dt.Columns.Add("Ortalama Puan", typeof(string));
-                dt.Columns.Add("Yorum Sayısı", typeof(int));
-                var puanlar = _db.GetBookRatings();
-                var liste = T("kitaplar").Select(k =>
-                {
-                    int kid = ToInt(k["kitap_id"]);
-                    return new
-                    {
-                        Ad = k["kitap_adi"].ToString(),
-                        Odunc = T("odunc_islemleri").Count(o => ToInt(o["kitap_id"]) == kid),
-                        Aktif = T("odunc_islemleri").Count(o => ToInt(o["kitap_id"]) == kid && o["odunc_durumu"].ToString() != "İade Edildi"),
-                        Rez = T("rezervasyonlar").Count(r => ToInt(r["kitap_id"]) == kid && r["rezervasyon_durumu"].ToString() == "Beklemede"),
-                        Puan = puanlar.TryGetValue(kid, out var p) ? p : (0.0, 0)
-                    };
-                }).OrderByDescending(x => x.Odunc).ThenByDescending(x => x.Puan.Item1).ToList();
-                int sira = 1;
-                foreach (var x in liste)
-                    dt.Rows.Add(sira++, x.Ad, x.Odunc, x.Aktif, x.Rez, x.Puan.Item2 > 0 ? $"⭐ {x.Puan.Item1:F1}" : "-", x.Puan.Item2);
-            }
-            _dgvRaporSonuc.DataSource = dt;
+            Cursor = Cursors.WaitCursor;
+            var (baslik, tablo) = _db.GetReport(_aktifRapor);
+            Cursor = Cursors.Default;
+            _lblAktifRaporBaslik.Text = $"📊  Rapor {_aktifRapor}: {baslik} ({tablo.Rows.Count} kayıt)";
+            SetGrid(_dgvRaporSonuc, tablo);
         }
 
         private void CmbTabloSecici_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (!IsAdmin) return;
-            string[] map =
-            {
-                "kitaplar", "kitap_kopyalari", "kitap_yazarlari", "yazarlar", "yayinevleri",
-                "kategoriler", "odunc_islemleri", "cezalar", "rezervasyonlar",
-                "uyeler", "personeller", "kutuphane_subeleri", "kullanicilar", "roller", "sistem_loglari", "kitap_yorumlari",
-                "yorum_oylari", "uyelik_tipleri", "yorum_engelleri"
-            };
             int idx = _cmbTabloSecici.SelectedIndex;
-            if (idx < 0 || idx >= map.Length) return;
-            var tablo = _db.GetTableForDisplay(map[idx]);
-            _lblAktifRaporBaslik.Text = $"📊  Ham Tablo Görünümü: {map[idx]} ({tablo.Rows.Count} kayıt)";
-            _dgvRaporSonuc.DataSource = tablo;
+            if (idx < 0 || idx >= HamTablolar.Length) return;
+            _aktifTablo = idx;
+            RaporuYenile();
         }
 
         // ---------------------------- Üye sayfaları yenileme ----------------------------
@@ -2418,7 +2351,7 @@ namespace KutuphaneYonetimSistemi.Forms
                     kalan < 0 ? $"{-kalan} gün gecikme (~{-kalan * PgDatabaseService.GunlukCezaTutari:N2} TL)" : $"{kalan} gün",
                     o["odunc_durumu"].ToString());
             }
-            _dgvMyActiveLoans.DataSource = dt;
+            SetGrid(_dgvMyActiveLoans, dt);
 
             var puanlar = _db.GetBookRatings();
             var dtTop = new DataTable();
@@ -2430,9 +2363,9 @@ namespace KutuphaneYonetimSistemi.Forms
             {
                 var kr = T("kitaplar").FirstOrDefault(r => ToInt(r["kitap_id"]) == kv.Key);
                 if (kr == null) continue;
-                dtTop.Rows.Add(kr["kitap_adi"], $"⭐ {kv.Value.Ortalama:F1}", kv.Value.Adet, ToInt(kr["mevcut_adet"]) > 0 ? $"Var ({kr["mevcut_adet"]})" : "Yok");
+                dtTop.Rows.Add(kr["kitap_adi"], $"⭐ {kv.Value.Ortalama:F1}", kv.Value.Adet, RafDurumu(kr));
             }
-            _dgvTopBooks.DataSource = dtTop;
+            SetGrid(_dgvTopBooks, dtTop);
         }
 
         private void RefreshMemberLoans()
@@ -2458,11 +2391,28 @@ namespace KutuphaneYonetimSistemi.Forms
                 string kalanStr = iade ? "-" : kalan < 0 ? $"{-kalan} gün gecikme (~{-kalan * PgDatabaseService.GunlukCezaTutari:N2} TL)" : $"{kalan} gün kaldı";
                 dt.Rows.Add(o["odunc_id"], kitMap.GetValueOrDefault(ToInt(o["kitap_id"]), ""), o["kopya_no"], Tarih(o["odunc_tarihi"]),
                     Tarih(o["son_iade_tarihi"]), iade ? Tarih(o["gercek_iade_tarihi"]) : "Sizde", kalanStr,
-                    ToInt(o["uzatma_sayisi"]) > 0 ? "Uzatıldı" : (iade ? "-" : "Uzatılabilir"), o["odunc_durumu"].ToString());
+                    UzatmaDurumu(o, uyeId), o["odunc_durumu"].ToString());
             }
-            _dgvMyLoans.DataSource = dt;
-            _dgvMyFines.DataSource = BuildFineTable(uyeId);
-            _dgvMyRez.DataSource = BuildReservationTable(uyeId);
+            SetGrid(_dgvMyLoans, dt);
+            SetGrid(_dgvMyFines, BuildFineTable(uyeId));
+            SetGrid(_dgvMyRez, BuildReservationTable(uyeId));
+        }
+
+        /// <summary>Ödüncün uzatılıp uzatılamayacağını, uzatılamıyorsa sebebini kısaca yazar.</summary>
+        private string UzatmaDurumu(DataRow o, int uyeId)
+        {
+            if (ToInt(o["uzatma_sayisi"]) > 0) return "Uzatıldı";
+            if (o["odunc_durumu"].ToString() == "İade Edildi") return "-";
+            string engel = _db.UzatmaEngeli(ToInt(o["odunc_id"]), uyeId);
+            return engel == null ? "Uzatılabilir"
+                : engel.Contains("geçmiş") ? "Uzatılamaz (gecikmiş)"
+                : engel.Contains("bekleyen") ? "Uzatılamaz (sırada üye var)" : "Uzatılamaz (ceza borcu)";
+        }
+
+        private string RafDurumu(DataRow kitap)
+        {
+            int rafta = ToInt(kitap["mevcut_adet"]), serbest = rafta - _db.AyrilanNushaSayisi(ToInt(kitap["kitap_id"]));
+            return serbest > 0 ? $"Var ({serbest})" : rafta > 0 ? "Ayrıldı" : "Yok";
         }
 
         private void RefreshMemberProfile()
@@ -2500,7 +2450,7 @@ namespace KutuphaneYonetimSistemi.Forms
             if (_dgvYorumlar == null) return;
 
             string kitapFilter = _cmbYorumFiltreKitap?.SelectedIndex > 0 ? _cmbYorumFiltreKitap.SelectedItem.ToString() : "";
-            string q = (_txtYorumAra?.Text ?? "").Trim().ToLowerInvariant();
+            string q = _txtYorumAra?.Text;
             int? benimUyeId = IsMember ? U.UyeId : null;
 
             var dt = new DataTable();
@@ -2529,8 +2479,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 int puan = ToInt(yr["puan"]);
 
                 if (!string.IsNullOrEmpty(kitapFilter) && kitapAdi != kitapFilter) continue;
-                if (!string.IsNullOrEmpty(q) && !kitapAdi.ToLowerInvariant().Contains(q) && !uyeAdi.ToLowerInvariant().Contains(q) && !metin.ToLowerInvariant().Contains(q))
-                    continue;
+                if (!AramaMetni.Eslesir(q, kitapAdi, uyeAdi, metin)) continue;
 
                 toplamPuan += puan;
                 sayac++;
@@ -2555,17 +2504,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 dt.Rows.Add(row.ToArray());
             }
 
-            int seciliOnce = _seciliYorumId;
-            _dgvYorumlar.DataSource = dt;
-            // Önceki seçimi koru (oy verdikten sonra seçili yorum kaybolmasın)
-            foreach (DataGridViewRow r in _dgvYorumlar.Rows)
-            {
-                if (ToInt(r.Cells["Yorum No"].Value) == seciliOnce)
-                {
-                    _dgvYorumlar.CurrentCell = r.Cells[1];
-                    break;
-                }
-            }
+            SetGrid(_dgvYorumlar, dt);
             UpdateReviewDetail();
 
             RefreshBannedMembersList();
@@ -2575,13 +2514,19 @@ namespace KutuphaneYonetimSistemi.Forms
                 _lblYorumIstatistik.Text = sayac > 0 ? $"⭐ Ortalama Puan: {ort:F1} / 5.0  ({sayac} Yorum)" : "Henüz yorum yok";
         }
 
-        private void DgvYorumlar_SelectionChanged(object sender, EventArgs e) => UpdateReviewDetail();
+        private string YorumIpucu => IsMember
+                    ? "Tablodan bir yorum seçerek tamamını okuyabilir, başka okuyucuların yorumlarını beğenebilir veya beğenmeyebilirsiniz. Aynı butona tekrar basmak oyunuzu geri alır."
+                    : "Tablodan bir yorum seçerek tamamını okuyabilirsiniz. Kurallara aykırı (hakaret, reklam, spoiler vb.) yorumları kaldırabilir, yorumu yazan üyeyi yorum bölümünden geçici veya kalıcı olarak engelleyebilirsiniz.";
+
+        private void DgvYorumlar_SelectionChanged(object sender, EventArgs e) { if (!_tabloYukleniyor) UpdateReviewDetail(); }
 
         private void UpdateReviewDetail()
         {
             if (_dgvYorumlar?.CurrentRow == null || !int.TryParse(_dgvYorumlar.CurrentRow.Cells["Yorum No"].Value?.ToString(), out int yid))
             {
                 _seciliYorumId = 0;
+                _lblSeciliYorumBaslik.Text = "Seçili Yorum:";
+                _lblSeciliYorumDetay.Text = YorumIpucu;
                 if (_btnDeleteReview != null) { _btnDeleteReview.Enabled = false; if (IsMember) _btnDeleteReview.Visible = false; }
                 if (_btnLike != null) { _btnLike.Enabled = false; _btnDislike.Enabled = false; _btnLike.Visible = true; _btnDislike.Visible = true; }
                 if (_btnBanMember != null) { _btnBanMember.Enabled = false; _btnLiftBan.Visible = false; }
@@ -2637,9 +2582,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 if (e == null) continue;
                 dt.Rows.Add(uyeId, uyeMap[uyeId], PgDatabaseService.IsPermanentBan(e) ? "⛔ Kalıcı" : "⏳ " + Tarih(e["bitis_tarihi"], "dd.MM.yyyy"), e["sebep"].ToString());
             }
-            _dgvEngelliler.DataSource = dt;
-            var cols = _dgvEngelliler.Columns;
-            if (cols.Contains("Üye No")) { cols["Üye No"].FillWeight = 45; cols["Üye"].FillWeight = 110; cols["Engel / Bitiş"].FillWeight = 120; cols["Sebep"].FillWeight = 170; }
+            SetGrid(_dgvEngelliler, dt);
         }
 
         private string UyeAdi(int uyeId) => UyeAdMap().GetValueOrDefault(uyeId, $"Üye #{uyeId}");
@@ -2679,35 +2622,18 @@ namespace KutuphaneYonetimSistemi.Forms
         {
             string ad = UyeAdi(uyeId);
             string mevcut = _db.GetReviewBanMessage(uyeId);
-            using var dlg = new Form
-            {
-                Text = "Yorum Bölümünden Engelle",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent,
-                Font = new Font("Segoe UI", 9.5F),
-                BackColor = Color.White
-            };
+            using var dlg = new ThemedDialog("Yorum Bölümünden Engelle", 460, 400);
             int y = 18;
-            dlg.Controls.Add(new Label { Text = $"Engellenecek üye: {ad}", UseMnemonic = false, Font = new Font("Segoe UI", 10.5F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true });
+            dlg.Etiket($"Engellenecek üye: {ad}", 20, y, kalin: true).Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             y += 32;
             if (mevcut != null)
             {
-                dlg.Controls.Add(new Label
-                {
-                    Text = "Bu üyenin yürürlükte bir engeli var; yeni engel eskisinin yerine geçer.\n" + mevcut,
-                    UseMnemonic = false,
-                    ForeColor = Color.FromArgb(185, 28, 28),
-                    Font = new Font("Segoe UI", 8.5F),
-                    Location = new Point(20, y),
-                    Size = new Size(420, 52)
-                });
+                dlg.Etiket("Bu üyenin yürürlükte bir engeli var; yeni engel eskisinin yerine geçer.\n" + mevcut, 20, y, tag: "uyari", boyut: new Size(420, 52));
                 y += 58;
             }
 
             var rbGecici = new RadioButton { Text = "⏳  Geçici engel — süre:", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true, Checked = true };
-            var cmbSure = new ComboBox { Location = new Point(230, y - 2), Width = 120, DropDownStyle = ComboBoxStyle.DropDownList };
+            var cmbSure = new ThemedComboBox { Location = new Point(230, y - 2), Width = 120, DropDownStyle = ComboBoxStyle.DropDownList };
             int[] sureler = { 1, 3, 7, 15, 30, 90, 180, 365 };
             foreach (int g in sureler) cmbSure.Items.Add($"{g} gün");
             cmbSure.SelectedIndex = 2;
@@ -2716,7 +2642,7 @@ namespace KutuphaneYonetimSistemi.Forms
             rbGecici.CheckedChanged += (s, e) => cmbSure.Enabled = rbGecici.Checked;
             y += 38;
 
-            dlg.Controls.Add(new Label { Text = "Engel sebebi (üyeye gösterilir):", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(20, y), AutoSize = true });
+            dlg.Etiket("Engel sebebi (üyeye gösterilir):", 20, y, kalin: true);
             y += 24;
             var txtSebep = new TextBox
             {
@@ -2728,19 +2654,10 @@ namespace KutuphaneYonetimSistemi.Forms
                 PlaceholderText = "Örn. hakaret içeren yorumlar, reklam, spoiler..."
             };
             y += 78;
-            dlg.Controls.Add(new Label
-            {
-                Text = "Engelli üye yorumları okuyabilir; ancak yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz. Mevcut yorumları yerinde kalır.",
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Font = new Font("Segoe UI", 8.5F),
-                Location = new Point(20, y),
-                Size = new Size(420, 36)
-            });
+            dlg.Etiket("Engelli üye yorumları okuyabilir; ancak yorum yazamaz, yorumunu düzenleyemez ve oy kullanamaz. Mevcut yorumları yerinde kalır.", 20, y, tag: "muted", boyut: new Size(420, 38));
             y += 46;
 
-            var btnOk = new Button { Text = "Engeli Uygula", Location = new Point(220, y), Size = new Size(140, 34) };
-            var btnCancel = new Button { Text = "Vazgeç", Location = new Point(366, y), Size = new Size(74, 34), DialogResult = DialogResult.Cancel };
-            btnOk.Click += (s, e) =>
+            dlg.Dugme("Engeli Uygula", 220, y, 140, Color.FromArgb(220, 38, 38), () =>
             {
                 int? gun = rbGecici.Checked ? sureler[Math.Max(0, cmbSure.SelectedIndex)] : (int?)null;
                 if (gun == null && MessageBox.Show(dlg, $"{ad} yorum bölümünden KALICI olarak engellenecek. Emin misiniz?", "Kalıcı Engel",
@@ -2749,11 +2666,11 @@ namespace KutuphaneYonetimSistemi.Forms
                 var res = _db.BanFromReviews(uyeId, gun, txtSebep.Text);
                 MessageBox.Show(dlg, res.Message, "Yorum Engeli", MessageBoxButtons.OK, res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 if (res.Success) dlg.DialogResult = DialogResult.OK;
-            };
-            dlg.Controls.AddRange(new Control[] { rbGecici, cmbSure, rbKalici, txtSebep, btnOk, btnCancel });
-            dlg.ClientSize = new Size(460, y + 50);
-            dlg.CancelButton = btnCancel;
-            if (dlg.ShowDialog(this) == DialogResult.OK) RefreshAllViews();
+            });
+            dlg.CancelButton = dlg.Dugme("Vazgeç", 366, y, 74, null, () => dlg.DialogResult = DialogResult.Cancel);
+            dlg.Controls.AddRange(new Control[] { rbGecici, cmbSure, rbKalici, txtSebep });
+            dlg.ClientSize = new Size(460, y + 52);
+            if (dlg.Goster(this) == DialogResult.OK) RefreshAllViews();
         }
 
         private void LoadOwnReviewForSelectedBook()
@@ -2828,14 +2745,24 @@ namespace KutuphaneYonetimSistemi.Forms
         // =========================================================================
         // KULLANICI İŞLEM EVENTLERİ
         // =========================================================================
-        private void DgvKitaplar_SelectionChanged(object sender, EventArgs e)
+        private void DgvKitaplar_SelectionChanged(object sender, EventArgs e) { if (!_tabloYukleniyor) LoadSelectedBook(); }
+
+        private string YazarAdlari(IEnumerable<int> idler)
         {
-            if (_dgvKitaplar.CurrentRow == null) return;
-            if (!int.TryParse(_dgvKitaplar.CurrentRow.Cells["No"].Value?.ToString(), out int kid)) return;
+            var yazMap = T("yazarlar").ToDictionary(r => ToInt(r["yazar_id"]), r => $"{r["yazar_ad"]} {r["yazar_soyad"]}");
+            return string.Join(", ", idler.Select(i => yazMap.GetValueOrDefault(i, "")).Where(a => a.Length > 0));
+        }
+
+        /// <summary>Seçili kitabın nüshalarını ve form alanlarını yükler. Arama sonucu boşsa seçim de kalkar; seçim değişmediyse
+        /// (yalnızca filtre değiştiyse) formdaki kaydedilmemiş yazılar korunur.</summary>
+        private void LoadSelectedBook(bool formuYenile = false)
+        {
+            int kid = SeciliNo(_dgvKitaplar);
+            bool ayniKitap = kid == _seciliKitapId;
             _seciliKitapId = kid;
             RefreshSelectedBookCopies(kid);
-
             if (IsMember) { UpdateMemberBookDetail(); return; }
+            if (kid == 0 || (ayniKitap && !formuYenile)) return;
 
             var kr = T("kitaplar").FirstOrDefault(r => ToInt(r["kitap_id"]) == kid);
             if (kr == null) return;
@@ -2847,10 +2774,19 @@ namespace KutuphaneYonetimSistemi.Forms
             _cmbKitapKategori.SelectedValue = ToInt(kr["kategori_id"]);
             _cmbKitapYayinevi.SelectedValue = ToInt(kr["yayinevi_id"]);
             _cmbKitapSube.SelectedValue = ToInt(kr["sube_id"]);
-            var anaYazar = T("kitap_yazarlari").Where(x => ToInt(x["kitap_id"]) == kid).OrderBy(x => ToInt(x["yazar_sirasi"])).FirstOrDefault();
-            if (anaYazar != null) _cmbKitapYazar.SelectedValue = ToInt(anaYazar["yazar_id"]);
+            _kitapYazarIds = _db.GetBookAuthorIds(kid);
+            _txtKitapYazarlar.Text = YazarAdlari(_kitapYazarIds);
+
             var ilkNusha = T("kitap_kopyalari").FirstOrDefault(r => ToInt(r["kitap_id"]) == kid);
             if (ilkNusha != null) _txtRafKonumu.Text = ilkNusha["raf_konumu"].ToString();
+        }
+
+        private void BtnYazarSec_Click()
+        {
+            using var dlg = new YazarSecForm(T("yazarlar").Select(r => (ToInt(r["yazar_id"]), $"{r["yazar_ad"]} {r["yazar_soyad"]}")).OrderBy(y => y.Item2, StringComparer.Create(Turkce, true)), _kitapYazarIds);
+            if (dlg.Goster(this) != DialogResult.OK) return;
+            _kitapYazarIds = dlg.SeciliIdler;
+            _txtKitapYazarlar.Text = YazarAdlari(_kitapYazarIds);
         }
 
         private void BtnKitapEkle_Click()
@@ -2861,7 +2797,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 return;
             }
             ShowResult(_db.AddBook(_txtIsbn.Text, _txtKitapAdi.Text, SelectedId(_cmbKitapKategori), SelectedId(_cmbKitapYayinevi), SelectedId(_cmbKitapSube),
-                yil, sayfa, _txtDil.Text, SelectedId(_cmbKitapYazar), adet, _txtRafKonumu.Text), "Kitap Ekleme");
+                yil, sayfa, _txtDil.Text, _kitapYazarIds, adet, _txtRafKonumu.Text), "Kitap Ekleme");
         }
 
         private void BtnKitapGuncelle_Click()
@@ -2873,16 +2809,14 @@ namespace KutuphaneYonetimSistemi.Forms
                 return;
             }
             ShowResult(_db.UpdateBook(_seciliKitapId, _txtIsbn.Text, _txtKitapAdi.Text, SelectedId(_cmbKitapKategori), SelectedId(_cmbKitapYayinevi),
-                SelectedId(_cmbKitapSube), yil, sayfa, _txtDil.Text, SelectedId(_cmbKitapYazar)), "Kitap Güncelleme");
+                SelectedId(_cmbKitapSube), yil, sayfa, _txtDil.Text, _kitapYazarIds), "Kitap Güncelleme");
         }
 
         private void BtnKitapSil_Click()
         {
             if (_seciliKitapId == 0) return;
             if (!Confirm($"'{_txtKitapAdi.Text}' kitabı ve tüm nüshaları katalogdan silinecek. Emin misiniz?", "Kitap Silme")) return;
-            var res = _db.DeleteBook(_seciliKitapId);
-            if (res.Success) _seciliKitapId = 0;
-            ShowResult(res, "Kitap Silme");
+            ShowResult(_db.DeleteBook(_seciliKitapId), "Kitap Silme");
         }
 
         private void BtnKopyaEkle_Click()
@@ -2916,7 +2850,18 @@ namespace KutuphaneYonetimSistemi.Forms
             if (uyeId == 0 || kitapId == 0) { MessageBox.Show(this, "Lütfen üye ve kitap seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (kopyaNo == 0) { MessageBox.Show(this, "Bu kitabın rafta ödünç verilebilecek nüshası yok. Üye rezervasyon yaptırabilir.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (U.PersonelId == null) { MessageBox.Show(this, "Bu işlem yalnızca personel kaydı olan hesaplarla yapılabilir.", "Yetki", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!Confirm($"{_cmbOduncUye.Text} üyesine\n'{KitapAdMap().GetValueOrDefault(kitapId)}' kitabının {kopyaNo} numaralı nüshası ödünç verilecek.\n\nOnaylıyor musunuz?", "Kitap Ödünç Verme")) return;
             ShowResult(_db.CallSpKitapOduncVer(uyeId, kitapId, kopyaNo, U.PersonelId.Value), "Kitap Ödünç Verme");
+        }
+
+        /// <summary>İade kondisyonunu, seçili ödüncün nüshasında kayıtlı olan kondisyonla başlatır; görevli yalnızca değiştiyse düzeltir.</summary>
+        private void SelectReturnCondition()
+        {
+            int oduncId = SeciliNo(_dgvOdunc);
+            var o = T("odunc_islemleri").FirstOrDefault(r => ToInt(r["odunc_id"]) == oduncId);
+            if (o == null) return;
+            var nusha = T("kitap_kopyalari").FirstOrDefault(k => ToInt(k["kitap_id"]) == ToInt(o["kitap_id"]) && ToInt(k["kopya_no"]) == ToInt(o["kopya_no"]));
+            if (nusha != null) _cmbIadeKondisyon.SelectedItem = nusha["kondisyon_durumu"].ToString();
         }
 
         private void BtnSpIadeAl_Click()
@@ -2927,7 +2872,17 @@ namespace KutuphaneYonetimSistemi.Forms
                 return;
             }
             if (U.PersonelId == null) { MessageBox.Show(this, "Bu işlem yalnızca personel kaydı olan hesaplarla yapılabilir.", "Yetki", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            int oduncId = ToInt(_dgvOdunc.CurrentRow.Cells["İşlem No"].Value);
+            var secili = _dgvOdunc.CurrentRow.Cells;
+            int oduncId = ToInt(secili["İşlem No"].Value);
+            if (secili["Durum"].Value?.ToString() == "İade Edildi")
+            {
+                MessageBox.Show(this, "Seçili kitap zaten iade alınmış. Lütfen ödünçte veya gecikmiş durumdaki bir kaydı seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var sonIade = Convert.ToDateTime(T("odunc_islemleri").First(r => ToInt(r["odunc_id"]) == oduncId)["son_iade_tarihi"]);
+            int gecikme = Math.Max(0, (DateTime.Today - sonIade.Date).Days);
+            if (!Confirm($"Üye: {secili["Üye Adı Soyadı"].Value}\nKitap: {secili["Kitap Adı"].Value} (nüsha {secili["Nüsha No"].Value})\nTeslim kondisyonu: {_cmbIadeKondisyon.SelectedItem}" +
+                         (gecikme > 0 ? $"\n\n⚠ {gecikme} gün gecikmiş; {gecikme * PgDatabaseService.GunlukCezaTutari:N2} TL ceza oluşacak." : "") + "\n\nKitap iade alınsın mı?", "Kitap İade Alma")) return;
             ShowResult(_db.CallSpKitapIadeAl(oduncId, U.PersonelId.Value, _cmbIadeKondisyon.SelectedItem?.ToString() ?? "İyi"), "Kitap İade Alma");
         }
 
@@ -2972,12 +2927,14 @@ namespace KutuphaneYonetimSistemi.Forms
             ShowResult(_db.UpdateOwnProfile(_txtProfEposta.Text, _txtProfTel.Text, _txtProfIl.Text, _txtProfIlce.Text, _txtProfAdres.Text), "Profil");
         }
 
-        private void DgvUyeler_SelectionChanged(object sender, EventArgs e)
-        {
-            if (_dgvUyeler.CurrentRow == null) return;
-            if (!int.TryParse(_dgvUyeler.CurrentRow.Cells["No"].Value?.ToString(), out int uid)) return;
-            _seciliUyeId = uid;
+        private void DgvUyeler_SelectionChanged(object sender, EventArgs e) { if (!_tabloYukleniyor) LoadSelectedMember(); }
 
+        private void LoadSelectedMember(bool formuYenile = false)
+        {
+            int uid = SeciliNo(_dgvUyeler);
+            bool ayni = uid == _seciliUyeId;
+            _seciliUyeId = uid;
+            if (ayni && !formuYenile) return;
             var ur = T("uyeler").FirstOrDefault(r => ToInt(r["uye_id"]) == uid);
             if (ur == null) return;
             var kr = T("kullanicilar").FirstOrDefault(r => ToInt(r["kullanici_id"]) == ToInt(ur["kullanici_id"]));
@@ -2996,6 +2953,20 @@ namespace KutuphaneYonetimSistemi.Forms
             _txtUyeAdres.Text = ur["adres_detay"].ToString();
             _cmbUyeTipi.SelectedItem = ur["uyelik_tipi"].ToString();
             if (_cmbRezUye != null) try { _cmbRezUye.SelectedValue = uid; } catch { }
+        }
+
+        /// <summary>Kullanıcı adı ve TC kimlik numarası hesabın kimliğidir, güncellemeyle değişmez. Formda değiştirildiyse
+        /// kayıtlı değer geri yazılır ve görevli bilgilendirilir.</summary>
+        private bool KimlikAlanlariUygun(TextBox txtKullaniciAdi, TextBox txtTc, int kullaniciId)
+        {
+            var k = T("kullanicilar").FirstOrDefault(r => ToInt(r["kullanici_id"]) == kullaniciId);
+            if (k == null || (txtKullaniciAdi.Text.Trim() == k["kullanici_adi"].ToString() && txtTc.Text.Trim() == k["tc_kimlik_no"].ToString())) return true;
+            txtKullaniciAdi.Text = k["kullanici_adi"].ToString();
+            txtTc.Text = k["tc_kimlik_no"].ToString();
+            MessageBox.Show(this, "Kullanıcı adı ve TC kimlik numarası kayıttan sonra değiştirilemez; bu alanlar eski değerlerine döndürüldü.\n\n" +
+                "Diğer değişikliklerinizi kaydetmek için 'Güncelle' düğmesine yeniden basın. Yeni bir kişi kaydetmek istiyorsanız ekleme düğmesini kullanın.",
+                "Değiştirilemeyen Alan", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
         }
 
         private void BtnUyeEkle_Click()
@@ -3020,24 +2991,60 @@ namespace KutuphaneYonetimSistemi.Forms
         private void BtnUyeGuncelle_Click()
         {
             if (_seciliUyeId == 0) { MessageBox.Show(this, "Lütfen listeden bir üye seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (!KimlikAlanlariUygun(_txtUyeKulAdi, _txtUyeTc, UyeKullaniciId(_seciliUyeId))) return;
             ShowResult(_db.UpdateMember(_seciliUyeId, _txtUyeAd.Text, _txtUyeSoyad.Text, _txtUyeTel.Text, _txtUyeEposta.Text, _txtUyeIl.Text,
-                _txtUyeIlce.Text, _txtUyeAdres.Text, _cmbUyeTipi.SelectedItem?.ToString() ?? "Standart"), "Üye Güncelleme");
+                _txtUyeIlce.Text, _txtUyeAdres.Text, _cmbUyeTipi.SelectedItem?.ToString() ?? "Standart", _dtpUyeDogum.Value.Date), "Üye Güncelleme");
         }
 
         private void BtnUyeSil_Click()
         {
             if (_seciliUyeId == 0) { MessageBox.Show(this, "Lütfen listeden bir üye seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (!Confirm($"{_txtUyeAd.Text} {_txtUyeSoyad.Text} adlı üyenin üyeliği sonlandırılacak.\n\nÖdünç geçmişi olan üyelerin kaydı silinmez, hesabı pasife alınır (geçmiş kayıtların bütünlüğü için).\nDevam edilsin mi?", "Üyeliği Sonlandır")) return;
-            var res = _db.DeleteMember(_seciliUyeId);
-            if (res.Success) _seciliUyeId = 0;
-            ShowResult(res, "Üyeliği Sonlandır");
+            ShowResult(_db.DeleteMember(_seciliUyeId), "Üyeliği Sonlandır");
         }
 
         private void BtnUyeAktifPasif_Click()
         {
             var ur = T("uyeler").FirstOrDefault(r => ToInt(r["uye_id"]) == _seciliUyeId);
             if (ur == null) { MessageBox.Show(this, "Lütfen listeden bir üye seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            ShowResult(_db.ToggleUserActive(ToInt(ur["kullanici_id"])), "Hesap Durumu");
+            ToggleAccountWithConfirm(ToInt(ur["kullanici_id"]));
+        }
+
+        private int UyeKullaniciId(int uyeId) => ToInt(T("uyeler").FirstOrDefault(r => ToInt(r["uye_id"]) == uyeId)?["kullanici_id"]);
+        private int PersonelKullaniciId(int personelId) => ToInt(T("personeller").FirstOrDefault(r => ToInt(r["personel_id"]) == personelId)?["kullanici_id"]);
+
+        private void ToggleAccountWithConfirm(int kullaniciId)
+        {
+            var k = T("kullanicilar").First(r => ToInt(r["kullanici_id"]) == kullaniciId);
+            string soru = Convert.ToBoolean(k["aktif_mi"])
+                ? $"{k["ad"]} {k["soyad"]} hesabı PASİF yapılacak; bu hesapla giriş yapılamaz ve varsa bekleyen rezervasyonları iptal edilir."
+                : $"{k["ad"]} {k["soyad"]} hesabı yeniden AKTİF yapılacak.";
+            if (Confirm(soru + "\n\nDevam edilsin mi?", "Hesap Durumu")) ShowResult(_db.ToggleUserActive(kullaniciId), "Hesap Durumu");
+        }
+
+        private void ResetPasswordWithConfirm(int kullaniciId)
+        {
+            var k = T("kullanicilar").First(r => ToInt(r["kullanici_id"]) == kullaniciId);
+            if (Confirm($"{k["ad"]} {k["soyad"]} ({k["kullanici_adi"]}) için geçici şifre oluşturulacak ve eski şifre geçersiz olacak.\n\nDevam edilsin mi?", "Şifre Sıfırlama"))
+                ShowResult(_db.ResetPassword(kullaniciId), "Şifre Sıfırlama");
+        }
+
+        private void BtnUyeSifreSifirla_Click()
+        {
+            if (_seciliUyeId == 0) { MessageBox.Show(this, "Lütfen listeden bir üye seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            ResetPasswordWithConfirm(UyeKullaniciId(_seciliUyeId));
+        }
+
+        private void BtnPerSifreSifirla_Click()
+        {
+            if (_seciliPersonelId == 0) { MessageBox.Show(this, "Lütfen listeden bir personel seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            ResetPasswordWithConfirm(PersonelKullaniciId(_seciliPersonelId));
+        }
+
+        private void BtnPerAktifPasif_Click()
+        {
+            if (_seciliPersonelId == 0) { MessageBox.Show(this, "Lütfen listeden bir personel seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            ToggleAccountWithConfirm(PersonelKullaniciId(_seciliPersonelId));
         }
 
         private void BtnRezEkle_Click()
@@ -3059,12 +3066,14 @@ namespace KutuphaneYonetimSistemi.Forms
             ShowResult(_db.CancelReservation(ToInt(_dgvRezervasyonlar.CurrentRow.Cells["Talep No"].Value)), "Rezervasyon İptali");
         }
 
-        private void DgvPersoneller_SelectionChanged(object sender, EventArgs e)
-        {
-            if (_dgvPersoneller.CurrentRow == null) return;
-            if (!int.TryParse(_dgvPersoneller.CurrentRow.Cells["No"].Value?.ToString(), out int pid)) return;
-            _seciliPersonelId = pid;
+        private void DgvPersoneller_SelectionChanged(object sender, EventArgs e) { if (!_tabloYukleniyor) LoadSelectedStaff(); }
 
+        private void LoadSelectedStaff(bool formuYenile = false)
+        {
+            int pid = SeciliNo(_dgvPersoneller);
+            bool ayni = pid == _seciliPersonelId;
+            _seciliPersonelId = pid;
+            if (ayni && !formuYenile) return;
             var pr = T("personeller").FirstOrDefault(r => ToInt(r["personel_id"]) == pid);
             if (pr == null) return;
             var kr = T("kullanicilar").FirstOrDefault(r => ToInt(r["kullanici_id"]) == ToInt(pr["kullanici_id"]));
@@ -3110,7 +3119,9 @@ namespace KutuphaneYonetimSistemi.Forms
                 MessageBox.Show(this, "Lütfen geçerli bir maaş tutarı girin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            ShowResult(_db.UpdateStaff(_seciliPersonelId, SelectedId(_cmbPerSube), SelectedManagerId(), _txtPerUnvan.Text, maas), "Personel Güncelleme");
+            if (!KimlikAlanlariUygun(_txtPerKulAdi, _txtPerTc, PersonelKullaniciId(_seciliPersonelId))) return;
+            ShowResult(_db.UpdateStaff(_seciliPersonelId, _txtPerAd.Text, _txtPerSoyad.Text, _txtPerEposta.Text, _txtPerTel.Text, SelectedId(_cmbPerSube), SelectedManagerId(),
+                _txtPerSicil.Text, _txtPerUnvan.Text, maas, _dtpPerGiris.Value.Date), "Personel Güncelleme");
         }
 
         private void BtnPerSil_Click()
@@ -3118,14 +3129,12 @@ namespace KutuphaneYonetimSistemi.Forms
             if (_seciliPersonelId == 0) { MessageBox.Show(this, "Lütfen listeden bir personel seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (_seciliPersonelId == U.PersonelId) { MessageBox.Show(this, "Kendi personel kaydınızı silemezsiniz.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (!Confirm($"{_txtPerAd.Text} {_txtPerSoyad.Text} görevden ayrılacak. Emin misiniz?", "Görevden Ayır")) return;
-            var res = _db.DeleteStaff(_seciliPersonelId);
-            if (res.Success) _seciliPersonelId = 0;
-            ShowResult(res, "Görevden Ayır");
+            ShowResult(_db.DeleteStaff(_seciliPersonelId), "Görevden Ayır");
         }
 
         private void BtnSpKidemZammi_Click()
         {
-            if (!Confirm("Tüm personele hizmet yılına göre yıllık kıdem zammı uygulanacak. Bu işlem yılda yalnızca bir kez yapılabilir. Devam edilsin mi?", "Kıdem Zammı")) return;
+            if (!Confirm("Aktif personele hizmet yılına göre yıllık kıdem zammı uygulanacak. Bu işlem yılda yalnızca bir kez yapılabilir. Devam edilsin mi?", "Kıdem Zammı")) return;
             ShowResult(_db.CallSpPersonelKidemZammi(), "Yıllık Kıdem Maaş Güncellemesi");
         }
 
@@ -3180,7 +3189,7 @@ namespace KutuphaneYonetimSistemi.Forms
             return card;
         }
 
-        private DataGridView CreateModernGrid()
+        private DataGridView CreateModernGrid(bool kayitli = true)
         {
             var dgv = new BufferedDataGridView
             {
@@ -3204,38 +3213,46 @@ namespace KutuphaneYonetimSistemi.Forms
             dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(51, 65, 85);
             dgv.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             dgv.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+            dgv.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
             dgv.ColumnHeadersHeight = 42;
             dgv.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
             dgv.DefaultCellStyle.ForeColor = Color.FromArgb(15, 23, 42);
             dgv.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 252, 255);
             dgv.DefaultCellStyle.SelectionBackColor = Color.FromArgb(219, 234, 254);
             dgv.DefaultCellStyle.SelectionForeColor = Color.FromArgb(30, 58, 138);
-            dgv.ColumnAdded += (s, e) => ApplyColumnWeight(e.Column);
-            _grids.Add(dgv);
+            if (kayitli) _grids.Add(dgv);
             return dgv;
         }
 
-        /// <summary>Metin ağırlıklı sütunlara (kitap adı, yorum, açıklama) daha fazla, kısa sütunlara (no, adet) daha az yer verir.</summary>
-        private void ApplyAllColumnWeights()
+        /// <summary>Sütun genişliklerini başlığa ve içeriğe göre ayarlar: tarih, numara ve tutar gibi kısa değerler her zaman tam görünür,
+        /// uzun metinler (kitap adı, açıklama) kalan alanı paylaşır. Sığmıyorsa yatay kaydırma çubuğu çıkar.</summary>
+        public static void AutoFitColumns(DataGridView dgv)
         {
-            foreach (var g in _grids)
-                foreach (DataGridViewColumn c in g.Columns)
-                    ApplyColumnWeight(c);
-        }
-
-        private static void ApplyColumnWeight(DataGridViewColumn c)
-        {
+            const int Bosluk = 18, OrnekSatir = 60, UzunMetin = 150;
+            float o = dgv.DeviceDpi / 96f;
+            var baslikFont = dgv.ColumnHeadersDefaultCellStyle.Font ?? dgv.Font;
+            int Olc(string metin, Font f) => string.IsNullOrEmpty(metin) ? 0 : TextRenderer.MeasureText(metin, f, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            // Genişlikler, otomatik doldurma kapalıyken ayarlanır; doldurma sonunda tek seferde yapılır
+            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+            foreach (DataGridViewColumn c in dgv.Columns)
             {
-                string h = !string.IsNullOrEmpty(c.DataPropertyName) ? c.DataPropertyName : (!string.IsNullOrEmpty(c.Name) ? c.Name : c.HeaderText);
-                if (h.EndsWith(" No")) c.FillWeight = 60;
-                else if (h.Contains("Yorumu") || h.Contains("Açıklama") || h == "Adres") c.FillWeight = 260;
-                else if (h.StartsWith("Kitap") || h == "Kitap Adı" || h.Contains("Ad Soyad") || h.Contains("Adı Soyadı") || h == "Üye" || h == "Okuyucu Üye" || h == "Yazar" || h.Contains("Şube Adı") || h == "Kalan / Gecikme" || h == "Kalan Gün" || h == "Durum")
-                    c.FillWeight = 170;
-                else if (h == "Yazar Durumu") c.FillWeight = 120;
-                else if (h == "Nüsha" || h == "👍" || h == "👎" || h == "Uzatma" || h == "Sıra" || h == "Rafta" || h == "Toplam" || h == "Sayfa" || h == "Yorum")
-                    c.FillWeight = 55;
-                else c.FillWeight = 100;
+                if (!c.Visible) continue;
+                int baslik = c.HeaderText.Split(' ').Max(k => Olc(k, baslikFont)) + (int)((Bosluk + 14) * o); // sıralama oku payı
+                int icerik = 0;
+                bool metinDegil = false; // tarih, tutar veya "12 gün" gibi metinler alfabetik sıralanınca yanlış sıra verir
+                for (int i = 0; i < Math.Min(dgv.Rows.Count, OrnekSatir); i++)
+                {
+                    string v = dgv.Rows[i].Cells[c.Index].FormattedValue?.ToString() ?? "";
+                    icerik = Math.Max(icerik, Olc(v.Length > 60 ? v[..60] : v, dgv.Font));
+                    metinDegil |= System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{2}\.\d{2}\.\d{4}|^-?[\d.,]+ (TL|gün|yıl)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                }
+                icerik += (int)(Bosluk * o);
+                int enAz = c.HeaderText is "Kitap Adı" or "Açıklama" ? 210 : UzunMetin; // en çok okunan sütunlara daha geniş yer
+                c.MinimumWidth = Math.Max(5, Math.Max(baslik, Math.Min(icerik, (int)(enAz * o))));
+                c.FillWeight = Math.Max(baslik, Math.Min(icerik, (int)(420 * o)));
+                if (metinDegil && c.ValueType == typeof(string)) c.SortMode = DataGridViewColumnSortMode.NotSortable;
             }
+            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         }
 
         private void AddFormRow(Panel parent, string labelText, out TextBox textBox, ref int y, string defaultVal)
@@ -3271,7 +3288,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 Location = new Point(12, y + 4),
                 AutoSize = true
             });
-            comboBox = new ComboBox
+            comboBox = new ThemedComboBox
             {
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
                 Location = new Point(140, y),

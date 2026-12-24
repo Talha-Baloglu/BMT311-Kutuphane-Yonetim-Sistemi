@@ -168,6 +168,15 @@ namespace KutuphaneYonetimSistemi.Forms
                      ControlStyles.ResizeRedraw, true);
             DoubleBuffered = true;
         }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            // İki kaydırma çubuğunun kesiştiği köşeyi Windows her zaman açık renk çizer; temaya uydurulur
+            if (!HorizontalScrollBar.Visible || !VerticalScrollBar.Visible) return;
+            using var zemin = new SolidBrush(ThemeState.IsDarkMode ? Color.FromArgb(23, 23, 23) : Color.FromArgb(240, 240, 240));
+            e.Graphics.FillRectangle(zemin, VerticalScrollBar.Left, HorizontalScrollBar.Top, VerticalScrollBar.Width, HorizontalScrollBar.Height);
+        }
     }
 
     /// <summary>
@@ -277,6 +286,12 @@ namespace KutuphaneYonetimSistemi.Forms
             base.OnMouseLeave(e);
         }
 
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
         protected override void OnPaintBackground(PaintEventArgs pevent)
         {
         }
@@ -304,7 +319,13 @@ namespace KutuphaneYonetimSistemi.Forms
             var rect = new RectangleF(0.8f, 0.8f, Width - 2.2f, Height - 2.2f);
 
             Color fillCol = BackColor;
-            if (_isHovered)
+            Color yaziRengi = ForeColor;
+            if (!Enabled)
+            {
+                fillCol = ThemeState.IsDarkMode ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
+                yaziRengi = ThemeState.IsDarkMode ? Color.FromArgb(120, 134, 156) : Color.FromArgb(148, 163, 184);
+            }
+            else if (_isHovered)
             {
                 fillCol = ControlPaint.Light(BackColor, 0.12f);
             }
@@ -332,7 +353,7 @@ namespace KutuphaneYonetimSistemi.Forms
                 0,
                 Width - Padding.Left - Padding.Right - 8,
                 Height);
-            TextRenderer.DrawText(g, Text, Font, textRect, ForeColor, flags);
+            TextRenderer.DrawText(g, Text, Font, textRect, yaziRengi, flags);
         }
     }
 }

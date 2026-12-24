@@ -3,7 +3,7 @@
 -- BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ DÖNEM PROJESİ
 -- PROJE KONUSU : KÜTÜPHANE YÖNETİM SİSTEMİ
 -- VERİTABANI   : PostgreSQL 16 (pgAdmin 4 Uyumlu)
--- SÜRÜM        : 2.1 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, yorum engelleme, iş kuralları, genişletilmiş demo verileri)
+-- SÜRÜM        : 2.2 (Rol bazlı yetki, üye kaydı, yorum/oy sistemi, yorum engelleme, rezervasyon teslim süresi, rapor görünümleri)
 -- =============================================================================
 
 SET client_encoding = 'UTF8';
@@ -174,7 +174,7 @@ CREATE TABLE kitaplar (
 -- 11) KİTAP_YAZARLARI (M:N kesişim varlığı)
 CREATE TABLE kitap_yazarlari (
     kitap_id INTEGER NOT NULL REFERENCES kitaplar(kitap_id) ON UPDATE CASCADE ON DELETE CASCADE,
-    yazar_id INTEGER NOT NULL REFERENCES yazarlar(yazar_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    yazar_id INTEGER NOT NULL REFERENCES yazarlar(yazar_id) ON UPDATE CASCADE ON DELETE RESTRICT,
     yazar_sirasi SMALLINT NOT NULL DEFAULT 1,
     katki_rolu VARCHAR(40) NOT NULL DEFAULT 'Ana Yazar',
     PRIMARY KEY (kitap_id, yazar_id)
@@ -205,6 +205,7 @@ CREATE TABLE odunc_islemleri (
     uzatma_sayisi SMALLINT NOT NULL DEFAULT 0 CHECK (uzatma_sayisi BETWEEN 0 AND 1),
     odunc_durumu VARCHAR(20) NOT NULL DEFAULT 'Ödünçte' CHECK (odunc_durumu IN ('Ödünçte', 'İade Edildi', 'Gecikmiş')),
     FOREIGN KEY (kitap_id, kopya_no) REFERENCES kitap_kopyalari(kitap_id, kopya_no) ON UPDATE CASCADE ON DELETE RESTRICT,
+    UNIQUE (odunc_id, uye_id), -- cezalar tablosundaki bileşik yabancı anahtarın hedefi
     CHECK (son_iade_tarihi > odunc_tarihi),
     CHECK (gercek_iade_tarihi IS NULL OR gercek_iade_tarihi >= odunc_tarihi),
     -- İade edilmiş bir kaydın iade tarihi olmak ZORUNDA, iade edilmemişin olamaz
@@ -214,25 +215,32 @@ CREATE TABLE odunc_islemleri (
 -- 14) CEZALAR (odunc_islemleri'ne bağımlı gecikme cezaları)
 CREATE TABLE cezalar (
     ceza_id SERIAL PRIMARY KEY,
-    odunc_id INTEGER NOT NULL UNIQUE REFERENCES odunc_islemleri(odunc_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    odunc_id INTEGER NOT NULL UNIQUE,
     uye_id INTEGER NOT NULL REFERENCES uyeler(uye_id) ON UPDATE CASCADE ON DELETE RESTRICT,
     gecikme_gun_sayisi INTEGER NOT NULL CHECK (gecikme_gun_sayisi > 0),
     gunluk_ceza_tutari NUMERIC(6, 2) NOT NULL DEFAULT 5.00 CHECK (gunluk_ceza_tutari >= 0),
-    toplam_ceza_tutari NUMERIC(8, 2) NOT NULL CHECK (toplam_ceza_tutari >= 0),
+    -- Türetilmiş nitelik: elle yazılamaz, PostgreSQL her zaman gün x günlük tutar olarak hesaplar
+    toplam_ceza_tutari NUMERIC(8, 2) GENERATED ALWAYS AS (gecikme_gun_sayisi * gunluk_ceza_tutari) STORED,
     odeme_durumu BOOLEAN NOT NULL DEFAULT FALSE,
     odeme_tarihi TIMESTAMP,
     tahsil_eden_personel_id INTEGER REFERENCES personeller(personel_id) ON UPDATE CASCADE ON DELETE SET NULL,
+    -- Bileşik yabancı anahtar: ceza, yalnızca o ödüncü yapan üyeye yazılabilir
+    FOREIGN KEY (odunc_id, uye_id) REFERENCES odunc_islemleri(odunc_id, uye_id) ON UPDATE CASCADE ON DELETE CASCADE,
     CHECK (odeme_durumu = (odeme_tarihi IS NOT NULL))
 );
 
 -- 15) REZERVASYONLAR (Güçlü Varlık - kitap için bekleme sırası)
+--     gecerlilik_bitis_tarihi: üye sırada beklerken NULL'dır. Rafa dönen nüsha üyeye ayrıldığında
+--     7 günlük teslim alma süresi başlar; üye bu tarihe kadar kitabı almazsa talep 'Süresi Doldu' olur.
 CREATE TABLE rezervasyonlar (
     rezervasyon_id SERIAL PRIMARY KEY,
     uye_id INTEGER NOT NULL REFERENCES uyeler(uye_id) ON UPDATE CASCADE ON DELETE CASCADE,
     kitap_id INTEGER NOT NULL REFERENCES kitaplar(kitap_id) ON UPDATE CASCADE ON DELETE CASCADE,
     talep_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    gecerlilik_bitis_tarihi DATE NOT NULL,
-    rezervasyon_durumu VARCHAR(20) NOT NULL DEFAULT 'Beklemede' CHECK (rezervasyon_durumu IN ('Beklemede', 'Tamamlandı', 'İptal Edildi', 'Süresi Doldu'))
+    gecerlilik_bitis_tarihi DATE,
+    rezervasyon_durumu VARCHAR(20) NOT NULL DEFAULT 'Beklemede' CHECK (rezervasyon_durumu IN ('Beklemede', 'Tamamlandı', 'İptal Edildi', 'Süresi Doldu')),
+    -- Kitap üyeye hiç ayrılmadıysa talebin süresi dolmuş olamaz
+    CHECK (rezervasyon_durumu <> 'Süresi Doldu' OR gecerlilik_bitis_tarihi IS NOT NULL)
 );
 
 -- 16) SİSTEM LOGLARI (Trigger denetim izleri / Audit log)
@@ -301,6 +309,9 @@ CREATE INDEX ix_rezervasyon_kitap ON rezervasyonlar (kitap_id, rezervasyon_durum
 CREATE INDEX ix_yorum_kitap ON kitap_yorumlari (kitap_id);
 -- Bir üyenin aynı anda yalnızca BİR açık (kaldırılmamış) yorum engeli olabilir
 CREATE UNIQUE INDEX ux_yorum_engel_acik ON yorum_engelleri (uye_id) WHERE kaldirilma_tarihi IS NULL;
+-- Kullanıcı adı ve e-posta büyük/küçük harf farkıyla ikinci kez kaydedilemez ('uye1' ile 'UYE1' aynı hesaptır)
+CREATE UNIQUE INDEX ux_kullanici_adi_kucuk ON kullanicilar (lower(kullanici_adi COLLATE "C"));
+CREATE UNIQUE INDEX ux_eposta_kucuk ON kullanicilar (lower(eposta COLLATE "C"));
 CREATE INDEX ix_log_zaman ON sistem_loglari (islem_zamani DESC);
 
 -- =============================================================================
@@ -328,7 +339,7 @@ RETURNS CHAR(64)
 LANGUAGE sql
 IMMUTABLE
 AS $$
-    SELECT encode(sha256(convert_to(lower(p_kullanici_adi) || ':' || p_sifre, 'UTF8')), 'hex');
+    SELECT encode(sha256(convert_to(lower(p_kullanici_adi COLLATE "C") || ':' || p_sifre, 'UTF8')), 'hex');
 $$;
 
 
@@ -351,11 +362,103 @@ AS $$
     LIMIT 1;
 $$;
 
+
+-- Üye şu anda kitap ödünç alamıyorsa sebebini döndürür; engel yoksa NULL (tüm üyelik kuralları tek yerdedir).
+CREATE OR REPLACE FUNCTION fn_uye_odunc_engeli(p_uye_id INTEGER)
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    v_uye RECORD;
+    v_geciken INTEGER;
+BEGIN
+    SELECT u.aktif_odunc_sayisi, u.toplam_ceza_borcu, u.uyelik_tipi, k.aktif_mi, t.max_odunc
+    INTO v_uye
+    FROM uyeler u
+    JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
+    JOIN uyelik_tipleri t ON t.uyelik_tipi = u.uyelik_tipi
+    WHERE u.uye_id = p_uye_id;
+
+    IF NOT FOUND THEN
+        RETURN 'Üye kaydı bulunamadı.';
+    END IF;
+    IF NOT v_uye.aktif_mi THEN
+        RETURN 'Üyelik hesabı pasif durumda olduğu için ödünç verilemez.';
+    END IF;
+    IF v_uye.toplam_ceza_borcu > 0 THEN
+        RETURN format('Üyenin %s TL ödenmemiş ceza borcu var. Borç ödenmeden yeni kitap verilemez.',
+                      to_char(v_uye.toplam_ceza_borcu, 'FM999990.00'));
+    END IF;
+
+    SELECT COUNT(*) INTO v_geciken
+    FROM odunc_islemleri
+    WHERE uye_id = p_uye_id AND odunc_durumu <> 'İade Edildi' AND son_iade_tarihi < CURRENT_DATE;
+    IF v_geciken > 0 THEN
+        RETURN format('Üyenin iade tarihi geçmiş %s kitabı var. Önce bu kitaplar iade edilmelidir.', v_geciken);
+    END IF;
+
+    IF v_uye.aktif_odunc_sayisi >= v_uye.max_odunc THEN
+        RETURN format('%s üyeleri aynı anda en fazla %s kitap ödünç alabilir.', v_uye.uyelik_tipi, v_uye.max_odunc);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+
+-- Bir kitabın bekleme sırasını günceller: raftaki her nüsha, sıradaki ilk UYGUN üyeye ayrılır ve
+-- 7 günlük teslim alma süresi başlar. Şu anda kitap alamayan (pasif, borçlu, gecikmiş kitabı olan veya limiti dolu)
+-- üye sırasını korur ama arkasındakileri bekletmez. Kitap bir üyeye ayrıldıysa süresi dolana kadar onundur;
+-- rafta nüsha kalmadıysa başlamış süre geri alınır.
+CREATE OR REPLACE FUNCTION fn_rezervasyon_sira_guncelle(p_kitap_id INTEGER)
+RETURNS VOID
+LANGUAGE sql
+AS $$
+    WITH uygun AS (
+        SELECT r.rezervasyon_id,
+               ROW_NUMBER() OVER (ORDER BY (r.gecerlilik_bitis_tarihi IS NULL), r.talep_tarihi, r.rezervasyon_id) AS sira
+        FROM rezervasyonlar r
+        WHERE r.kitap_id = p_kitap_id AND r.rezervasyon_durumu = 'Beklemede'
+          AND fn_uye_odunc_engeli(r.uye_id) IS NULL
+    ), hedef AS (
+        SELECT r.rezervasyon_id,
+               CASE WHEN u.sira <= k.mevcut_adet
+                    THEN COALESCE(r.gecerlilik_bitis_tarihi, CURRENT_DATE + 7) END AS yeni_tarih
+        FROM rezervasyonlar r
+        JOIN kitaplar k ON k.kitap_id = r.kitap_id
+        LEFT JOIN uygun u ON u.rezervasyon_id = r.rezervasyon_id
+        WHERE r.kitap_id = p_kitap_id AND r.rezervasyon_durumu = 'Beklemede'
+    )
+    UPDATE rezervasyonlar r
+    SET gecerlilik_bitis_tarihi = h.yeni_tarih
+    FROM hedef h
+    WHERE r.rezervasyon_id = h.rezervasyon_id
+      AND r.gecerlilik_bitis_tarihi IS DISTINCT FROM h.yeni_tarih;
+$$;
+
+
+-- Üyenin durumu değiştiğinde (iade, ödünç, ceza) beklediği kitapların sırasını yeniden hesaplar.
+CREATE OR REPLACE FUNCTION fn_uye_rezervasyon_sira_guncelle(p_uye_id INTEGER)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_kitap_id INTEGER;
+BEGIN
+    FOR v_kitap_id IN
+        SELECT kitap_id FROM rezervasyonlar WHERE uye_id = p_uye_id AND rezervasyon_durumu = 'Beklemede'
+    LOOP
+        PERFORM fn_rezervasyon_sira_guncelle(v_kitap_id);
+    END LOOP;
+END;
+$$;
+
 -- =============================================================================
 -- 3. TRIGGER VE TRIGGER FONKSİYONLARI
 -- =============================================================================
 
--- TRIGGER 1: Nüsha eklendiğinde / silindiğinde / durumu değiştiğinde kitap ve şube stoklarını senkronize eder.
+-- TRIGGER 1: Nüsha eklendiğinde / silindiğinde / durumu değiştiğinde kitap ve şube stoklarını senkronize eder,
+-- ardından kitabın rezervasyon sırasını günceller (rafa dönen nüsha sıradaki üyeye ayrılır).
 CREATE OR REPLACE FUNCTION fn_kitap_stok_senkronize()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -377,6 +480,8 @@ BEGIN
         SET toplam_kitap_sayisi = COALESCE((SELECT SUM(toplam_adet) FROM kitaplar WHERE sube_id = v_sube_id), 0)
         WHERE sube_id = v_sube_id;
     END IF;
+
+    PERFORM fn_rezervasyon_sira_guncelle(v_kitap_id);
 
     RETURN COALESCE(NEW, OLD);
 END;
@@ -408,48 +513,65 @@ WHEN (OLD.sube_id IS DISTINCT FROM NEW.sube_id)
 EXECUTE FUNCTION fn_sube_stok_yeniden_hesapla();
 
 
--- TRIGGER 2: Ödünç verildiğinde nüshayı 'Ödünçte' yapar; iade edildiğinde 'Rafta' yapar,
--- üyenin aktif ödünç sayısını günceller ve gecikme varsa OTOMATİK ceza tahakkuk ettirir.
+-- TRIGGER 2: Ödünç verildiğinde nüshayı 'Ödünçte' yapar (yalnızca RAFTAKİ nüsha verilebilir); iade edildiğinde veya
+-- kayıt silindiğinde nüshayı rafa döndürür, üyenin aktif ödünç sayısını günceller ve gecikme varsa OTOMATİK ceza yazar.
 CREATE OR REPLACE FUNCTION fn_odunc_islem_yonetimi()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_gecikme_gun INTEGER;
-    v_gunluk_ceza NUMERIC(6, 2) := 5.00;
+    v_onceden_uyede BOOLEAN := FALSE;
+    v_simdi_uyede BOOLEAN := FALSE;
+    v_uye_id INTEGER;
 BEGIN
-    IF (TG_OP = 'INSERT') THEN
-        UPDATE kitap_kopyalari
-        SET kopya_durumu = 'Ödünçte'
-        WHERE kitap_id = NEW.kitap_id AND kopya_no = NEW.kopya_no;
-
-    ELSIF (TG_OP = 'UPDATE' AND OLD.odunc_durumu <> 'İade Edildi' AND NEW.odunc_durumu = 'İade Edildi') THEN
-        UPDATE kitap_kopyalari
-        SET kopya_durumu = 'Rafta'
-        WHERE kitap_id = NEW.kitap_id AND kopya_no = NEW.kopya_no;
-
-        IF (NEW.gercek_iade_tarihi > NEW.son_iade_tarihi) THEN
-            v_gecikme_gun := (NEW.gercek_iade_tarihi - NEW.son_iade_tarihi);
-            INSERT INTO cezalar (odunc_id, uye_id, gecikme_gun_sayisi, gunluk_ceza_tutari, toplam_ceza_tutari, odeme_durumu)
-            VALUES (NEW.odunc_id, NEW.uye_id, v_gecikme_gun, v_gunluk_ceza, v_gecikme_gun * v_gunluk_ceza, FALSE)
-            ON CONFLICT (odunc_id) DO NOTHING;
-        END IF;
+    IF TG_OP <> 'INSERT' THEN
+        v_onceden_uyede := (OLD.odunc_durumu <> 'İade Edildi');
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        v_simdi_uyede := (NEW.odunc_durumu <> 'İade Edildi');
     END IF;
 
     -- Türetilmiş alan: üyenin elindeki (iade edilmemiş) kitap sayısı
+    v_uye_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.uye_id ELSE NEW.uye_id END;
     UPDATE uyeler
     SET aktif_odunc_sayisi = (
         SELECT COUNT(*) FROM odunc_islemleri
-        WHERE uye_id = NEW.uye_id AND odunc_durumu <> 'İade Edildi'
+        WHERE uye_id = v_uye_id AND odunc_durumu <> 'İade Edildi'
     )
-    WHERE uye_id = NEW.uye_id;
+    WHERE uye_id = v_uye_id;
 
-    RETURN NEW;
+    IF v_simdi_uyede AND NOT v_onceden_uyede THEN
+        -- Doğrudan INSERT ile bile bakımdaki, kayıp veya başka üyedeki bir nüsha ödünç verilemez
+        UPDATE kitap_kopyalari
+        SET kopya_durumu = 'Ödünçte'
+        WHERE kitap_id = NEW.kitap_id AND kopya_no = NEW.kopya_no AND kopya_durumu = 'Rafta';
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Yalnızca rafta bulunan nüshalar ödünç verilebilir.';
+        END IF;
+
+    ELSIF v_onceden_uyede AND NOT v_simdi_uyede THEN
+        IF TG_OP = 'UPDATE' AND NEW.gercek_iade_tarihi > NEW.son_iade_tarihi THEN
+            INSERT INTO cezalar (odunc_id, uye_id, gecikme_gun_sayisi)
+            VALUES (NEW.odunc_id, NEW.uye_id, NEW.gercek_iade_tarihi - NEW.son_iade_tarihi)
+            ON CONFLICT (odunc_id) DO NOTHING;
+        END IF;
+
+        UPDATE kitap_kopyalari
+        SET kopya_durumu = 'Rafta'
+        WHERE kitap_id = OLD.kitap_id AND kopya_no = OLD.kopya_no;
+    END IF;
+
+    -- Üyenin limiti veya gecikme durumu değişti: sırada beklediği kitaplar yeniden değerlendirilir
+    IF v_simdi_uyede <> v_onceden_uyede THEN
+        PERFORM fn_uye_rezervasyon_sira_guncelle(v_uye_id);
+    END IF;
+
+    RETURN COALESCE(NEW, OLD);
 END;
 $$;
 
 CREATE TRIGGER trg_odunc_durum_ve_stok
-AFTER INSERT OR UPDATE ON odunc_islemleri
+AFTER INSERT OR UPDATE OR DELETE ON odunc_islemleri
 FOR EACH ROW
 EXECUTE FUNCTION fn_odunc_islem_yonetimi();
 
@@ -470,6 +592,9 @@ BEGIN
         WHERE uye_id = v_uye_id AND odeme_durumu = FALSE
     ), 0.00)
     WHERE uye_id = v_uye_id;
+
+    -- Borç oluştuğunda / kapandığında üyenin beklediği kitapların sırası yeniden değerlendirilir
+    PERFORM fn_uye_rezervasyon_sira_guncelle(v_uye_id);
 
     RETURN COALESCE(NEW, OLD);
 END;
@@ -522,6 +647,10 @@ BEGIN
         WHEN 'rezervasyonlar' THEN 'Rezervasyon'
         WHEN 'kitap_yorumlari' THEN 'Kitap yorumu'
         WHEN 'yorum_engelleri' THEN 'Yorum engeli'
+        WHEN 'kutuphane_subeleri' THEN 'Şube'
+        WHEN 'kategoriler' THEN 'Kategori'
+        WHEN 'yayinevleri' THEN 'Yayınevi'
+        WHEN 'yazarlar' THEN 'Yazar'
         ELSE TG_TABLE_NAME END;
     v_islem_etiket := CASE TG_OP WHEN 'INSERT' THEN 'eklendi' WHEN 'UPDATE' THEN 'güncellendi' ELSE 'silindi' END;
 
@@ -557,11 +686,19 @@ CREATE TRIGGER trg_log_odunc AFTER INSERT OR UPDATE OR DELETE ON odunc_islemleri
 CREATE TRIGGER trg_log_cezalar AFTER INSERT OR UPDATE OR DELETE ON cezalar
     FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('ceza_id', 'toplam_ceza_tutari');
 CREATE TRIGGER trg_log_rezervasyonlar AFTER INSERT OR UPDATE OR DELETE ON rezervasyonlar
-    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('rezervasyon_id', 'rezervasyon_durumu');
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('rezervasyon_id', 'rezervasyon_durumu', 'gecerlilik_bitis_tarihi');
 CREATE TRIGGER trg_log_yorumlar AFTER INSERT OR UPDATE OR DELETE ON kitap_yorumlari
     FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('yorum_id', 'puan', 'begeni_sayisi', 'begenmeme_sayisi');
 CREATE TRIGGER trg_log_yorum_engelleri AFTER INSERT OR UPDATE OR DELETE ON yorum_engelleri
     FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('engel_id', 'engel_turu');
+CREATE TRIGGER trg_log_subeler AFTER INSERT OR UPDATE OR DELETE ON kutuphane_subeleri
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('sube_id', 'sube_adi', 'toplam_kitap_sayisi');
+CREATE TRIGGER trg_log_kategoriler AFTER INSERT OR UPDATE OR DELETE ON kategoriler
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('kategori_id', 'kategori_adi');
+CREATE TRIGGER trg_log_yayinevleri AFTER INSERT OR UPDATE OR DELETE ON yayinevleri
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('yayinevi_id', 'yayinevi_adi');
+CREATE TRIGGER trg_log_yazarlar AFTER INSERT OR UPDATE OR DELETE ON yazarlar
+    FOR EACH ROW EXECUTE FUNCTION fn_sistem_denetim_logla('yazar_id', 'yazar_soyad');
 
 
 -- TRIGGER 5: Yorum yazma kuralı — üye YALNIZCA ödünç aldığı (okuduğu) bir kitaba yorum yazabilir
@@ -644,6 +781,44 @@ AFTER INSERT OR UPDATE OR DELETE ON yorum_oylari
 FOR EACH ROW
 EXECUTE FUNCTION fn_yorum_oy_sayac_guncelle();
 
+
+-- TRIGGER 8: Bir talep sonuçlandığında (tamamlandı / iptal / süresi doldu) veya silindiğinde sıra bir sonraki üyeye geçer.
+CREATE OR REPLACE FUNCTION fn_rezervasyon_sonrasi_sira()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM fn_rezervasyon_sira_guncelle(OLD.kitap_id);
+    RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+CREATE TRIGGER trg_rezervasyon_sira
+AFTER UPDATE OF rezervasyon_durumu OR DELETE ON rezervasyonlar
+FOR EACH ROW
+EXECUTE FUNCTION fn_rezervasyon_sonrasi_sira();
+
+
+-- TRIGGER 9: Üyenin hesabı pasif duruma alındığında bekleyen rezervasyonları iptal edilir (sırayı bekletmesin).
+CREATE OR REPLACE FUNCTION fn_pasif_uye_rezervasyon_iptal()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE rezervasyonlar
+    SET rezervasyon_durumu = 'İptal Edildi'
+    WHERE rezervasyon_durumu = 'Beklemede'
+      AND uye_id IN (SELECT uye_id FROM uyeler WHERE kullanici_id = NEW.kullanici_id);
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_kullanici_pasif_rezervasyon
+AFTER UPDATE OF aktif_mi ON kullanicilar
+FOR EACH ROW
+WHEN (OLD.aktif_mi AND NOT NEW.aktif_mi)
+EXECUTE FUNCTION fn_pasif_uye_rezervasyon_iptal();
+
 -- =============================================================================
 -- 4. STORED PROCEDURE'LER
 -- =============================================================================
@@ -680,7 +855,7 @@ BEGIN
     v_uye_id := nextval(pg_get_serial_sequence('uyeler', 'uye_id'));
     INSERT INTO uyeler (uye_id, kullanici_id, uyelik_no, dogum_tarihi, adres_il, adres_ilce, adres_detay, uyelik_tipi)
     VALUES (v_uye_id, v_kullanici_id,
-            'UYE-' || to_char(CURRENT_DATE, 'YYYY') || '-' || lpad(v_uye_id::TEXT, 3, '0'),
+            'UYE-' || to_char(CURRENT_DATE, 'YYYY') || '-' || lpad(v_uye_id::TEXT, GREATEST(3, length(v_uye_id::TEXT)), '0'),
             p_dogum_tarihi, p_il, p_ilce, p_adres, p_uyelik_tipi);
 END;
 $$;
@@ -690,7 +865,8 @@ $$;
 --   * Hesap pasifse, ödenmemiş ceza varsa veya iade tarihi geçmiş kitabı varsa ödünç verilemez
 --   * Ödünç limiti ve süresi üyelik türüne göre (uyelik_tipleri) belirlenir
 --   * Aynı kitabın ikinci nüshası verilemez
---   * Rafta kalan nüshalar rezervasyon sırasındaki (daha önce talep etmiş) üyelere ayrılır
+--   * Rafta kalan nüshalar rezervasyon sırasındaki (daha önce talep etmiş, kitap alabilecek durumdaki) üyelere ayrılır
+--   * Aynı üyeye eşzamanlı iki ödünç işlemi limiti aşamaz (üye satırı kilitlenir)
 CREATE OR REPLACE PROCEDURE sp_kitap_odunc_ver(
     p_uye_id INTEGER,
     p_kitap_id INTEGER,
@@ -700,44 +876,24 @@ CREATE OR REPLACE PROCEDURE sp_kitap_odunc_ver(
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_aktif_odunc INTEGER;
-    v_ceza_borcu NUMERIC(8, 2);
-    v_uyelik_tipi VARCHAR(20);
-    v_max_odunc SMALLINT;
+    v_engel TEXT;
     v_sure_gun SMALLINT;
-    v_hesap_aktif BOOLEAN;
-    v_geciken INTEGER;
     v_kopya_durumu VARCHAR(25);
     v_rafta INTEGER;
-    v_kendi_talep TIMESTAMP;
-    v_oncelikli_talep INTEGER;
+    v_ayrilan INTEGER;
+    v_kendisine_ayrildi BOOLEAN;
 BEGIN
-    SELECT u.aktif_odunc_sayisi, u.toplam_ceza_borcu, u.uyelik_tipi, k.aktif_mi, t.max_odunc, t.odunc_suresi_gun
-    INTO v_aktif_odunc, v_ceza_borcu, v_uyelik_tipi, v_hesap_aktif, v_max_odunc, v_sure_gun
+    -- Üye satırı kilitlenir: aynı üyeye iki bankodan aynı anda kitap verilirse ikinci işlem birincinin
+    -- bitmesini bekler ve limiti güncel sayaçla denetler (ödünç limiti eşzamanlı işlemle aşılamaz).
+    SELECT t.odunc_suresi_gun INTO v_sure_gun
     FROM uyeler u
-    JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
     JOIN uyelik_tipleri t ON t.uyelik_tipi = u.uyelik_tipi
-    WHERE u.uye_id = p_uye_id;
+    WHERE u.uye_id = p_uye_id
+    FOR UPDATE OF u;
 
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Üye kaydı bulunamadı.';
-    END IF;
-    IF NOT v_hesap_aktif THEN
-        RAISE EXCEPTION 'Üyelik hesabı pasif durumda olduğu için ödünç verilemez.';
-    END IF;
-    IF v_ceza_borcu > 0 THEN
-        RAISE EXCEPTION 'Üyenin % TL ödenmemiş ceza borcu var. Borç ödenmeden yeni kitap verilemez.', to_char(v_ceza_borcu, 'FM999990.00');
-    END IF;
-
-    SELECT COUNT(*) INTO v_geciken
-    FROM odunc_islemleri
-    WHERE uye_id = p_uye_id AND odunc_durumu <> 'İade Edildi' AND son_iade_tarihi < CURRENT_DATE;
-    IF v_geciken > 0 THEN
-        RAISE EXCEPTION 'Üyenin iade tarihi geçmiş % kitabı var. Önce bu kitaplar iade edilmelidir.', v_geciken;
-    END IF;
-
-    IF v_aktif_odunc >= v_max_odunc THEN
-        RAISE EXCEPTION '% üyeleri aynı anda en fazla % kitap ödünç alabilir.', v_uyelik_tipi, v_max_odunc;
+    v_engel := fn_uye_odunc_engeli(p_uye_id);
+    IF v_engel IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_engel;
     END IF;
 
     IF EXISTS (SELECT 1 FROM odunc_islemleri WHERE uye_id = p_uye_id AND kitap_id = p_kitap_id AND odunc_durumu <> 'İade Edildi') THEN
@@ -756,27 +912,25 @@ BEGIN
         RAISE EXCEPTION 'Seçilen nüsha şu anda rafta değil (Durum: %).', v_kopya_durumu;
     END IF;
 
-    -- Rezervasyon sırası kontrolü
-    SELECT talep_tarihi INTO v_kendi_talep
-    FROM rezervasyonlar
-    WHERE uye_id = p_uye_id AND kitap_id = p_kitap_id AND rezervasyon_durumu = 'Beklemede';
+    -- Rezervasyon sırası: raftaki nüshalar, teslim alma süresi başlamış üyelere ayrılmıştır
+    PERFORM fn_rezervasyon_sira_guncelle(p_kitap_id);
 
-    SELECT COUNT(*) INTO v_oncelikli_talep
+    SELECT COUNT(*) FILTER (WHERE uye_id <> p_uye_id), COALESCE(BOOL_OR(uye_id = p_uye_id), FALSE)
+    INTO v_ayrilan, v_kendisine_ayrildi
     FROM rezervasyonlar
-    WHERE kitap_id = p_kitap_id AND rezervasyon_durumu = 'Beklemede' AND uye_id <> p_uye_id
-      AND (v_kendi_talep IS NULL OR talep_tarihi < v_kendi_talep);
+    WHERE kitap_id = p_kitap_id AND rezervasyon_durumu = 'Beklemede' AND gecerlilik_bitis_tarihi IS NOT NULL;
 
     SELECT mevcut_adet INTO v_rafta FROM kitaplar WHERE kitap_id = p_kitap_id;
-    IF v_oncelikli_talep >= v_rafta THEN
-        RAISE EXCEPTION 'Raftaki nüshalar, bu kitabı daha önce rezerve eden % üye için ayrılmıştır.', v_oncelikli_talep;
+    IF NOT v_kendisine_ayrildi AND v_ayrilan >= v_rafta THEN
+        RAISE EXCEPTION 'Raftaki nüshalar, bu kitabı daha önce rezerve eden % üye için ayrılmıştır.', v_ayrilan;
     END IF;
-
-    INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
-    VALUES (p_uye_id, p_kitap_id, p_kopya_no, p_personel_id, CURRENT_DATE, CURRENT_DATE + v_sure_gun, 'Ödünçte');
 
     UPDATE rezervasyonlar
     SET rezervasyon_durumu = 'Tamamlandı'
     WHERE uye_id = p_uye_id AND kitap_id = p_kitap_id AND rezervasyon_durumu = 'Beklemede';
+
+    INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id, odunc_tarihi, son_iade_tarihi, odunc_durumu)
+    VALUES (p_uye_id, p_kitap_id, p_kopya_no, p_personel_id, CURRENT_DATE, CURRENT_DATE + v_sure_gun, 'Ödünçte');
 END;
 $$;
 
@@ -841,7 +995,7 @@ END;
 $$;
 
 
--- SP 5: Kıdeme göre yıllık maaş güncellemesi (3 yıla kadar %4, 3-6 yıl %6, 6+ yıl %8).
+-- SP 5: Kıdeme göre yıllık maaş güncellemesi (3 yıldan az %4, 3 yıl ve üzeri %6, 6 yıl ve üzeri %8). Yalnızca aktif personel.
 -- Aynı takvim yılında YALNIZCA BİR KEZ uygulanabilir.
 CREATE OR REPLACE PROCEDURE sp_personel_kidem_zammi()
 LANGUAGE plpgsql
@@ -859,10 +1013,11 @@ BEGIN
 
     UPDATE personeller
     SET maas = CASE
-        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ise_giris_tarihi)) <= 3 THEN ROUND(maas * 1.04, 2)
-        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ise_giris_tarihi)) <= 6 THEN ROUND(maas * 1.06, 2)
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ise_giris_tarihi)) < 3 THEN ROUND(maas * 1.04, 2)
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ise_giris_tarihi)) < 6 THEN ROUND(maas * 1.06, 2)
         ELSE ROUND(maas * 1.08, 2)
-    END;
+    END
+    WHERE kullanici_id IN (SELECT kullanici_id FROM kullanicilar WHERE aktif_mi);
     GET DIAGNOSTICS v_adet = ROW_COUNT;
 
     INSERT INTO sistem_loglari (kullanici_id, islem_tipi, ilgili_tablo, ilgili_kayit_id, aciklama)
@@ -872,15 +1027,23 @@ END;
 $$;
 
 
--- SP 6: Günlük bakım — süresi geçen ödünçleri 'Gecikmiş', süresi dolan rezervasyonları 'Süresi Doldu' yapar.
+-- SP 6: Günlük bakım — süresi geçen ödünçleri 'Gecikmiş' yapar; kendisine ayrılan kitabı 7 gün içinde almayan üyenin
+-- rezervasyonunu 'Süresi Doldu' yapar (sıra trigger ile sonraki üyeye geçer). Sırada bekleyen talepler süre aşımına uğramaz.
 -- Uygulama her açılışta çağırır (gerçek sistemde pg_cron ile her gece çalıştırılabilir).
 CREATE OR REPLACE PROCEDURE sp_gunluk_durum_guncelle()
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_kitap_id INTEGER;
 BEGIN
     UPDATE odunc_islemleri
     SET odunc_durumu = 'Gecikmiş'
     WHERE odunc_durumu = 'Ödünçte' AND son_iade_tarihi < CURRENT_DATE;
+
+    -- Dün uygun olan bir üye bugün gecikmeye düşmüş olabilir: tüm sıralar yeniden hesaplanır
+    FOR v_kitap_id IN SELECT DISTINCT kitap_id FROM rezervasyonlar WHERE rezervasyon_durumu = 'Beklemede' LOOP
+        PERFORM fn_rezervasyon_sira_guncelle(v_kitap_id);
+    END LOOP;
 
     UPDATE rezervasyonlar
     SET rezervasyon_durumu = 'Süresi Doldu'
@@ -945,12 +1108,13 @@ DECLARE
     v_borc NUMERIC(8, 2);
     v_toplam INTEGER;
     v_rafta INTEGER;
+    v_ayrilan INTEGER;
     v_bekleyen INTEGER;
-    v_son_iade DATE;
 BEGIN
     SELECT k.aktif_mi, u.toplam_ceza_borcu INTO v_hesap_aktif, v_borc
     FROM uyeler u JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
-    WHERE u.uye_id = p_uye_id;
+    WHERE u.uye_id = p_uye_id
+    FOR UPDATE OF u; -- Eşzamanlı iki talep "en fazla 3 rezervasyon" sınırını aşamasın
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Üye kaydı bulunamadı.';
     END IF;
@@ -968,8 +1132,12 @@ BEGIN
     IF v_toplam = 0 THEN
         RAISE EXCEPTION 'Bu kitabın kütüphanede kullanılabilir nüshası yok.';
     END IF;
-    IF v_rafta > 0 THEN
-        RAISE EXCEPTION 'Bu kitabın rafta % nüshası mevcut; rezervasyona gerek yok, kütüphaneden doğrudan ödünç alabilirsiniz.', v_rafta;
+    -- Raftaki nüshaların tamamı sıradaki üyelere ayrılmışsa yeni üye de sıraya girebilir
+    SELECT COUNT(*) INTO v_ayrilan
+    FROM rezervasyonlar
+    WHERE kitap_id = p_kitap_id AND rezervasyon_durumu = 'Beklemede' AND gecerlilik_bitis_tarihi IS NOT NULL;
+    IF v_rafta > v_ayrilan THEN
+        RAISE EXCEPTION 'Bu kitabın rafta % nüshası mevcut; rezervasyona gerek yok, kütüphaneden doğrudan ödünç alabilirsiniz.', v_rafta - v_ayrilan;
     END IF;
     IF EXISTS (SELECT 1 FROM odunc_islemleri WHERE uye_id = p_uye_id AND kitap_id = p_kitap_id AND odunc_durumu <> 'İade Edildi') THEN
         RAISE EXCEPTION 'Bu kitap zaten sizde ödünç olarak bulunuyor.';
@@ -983,12 +1151,9 @@ BEGIN
         RAISE EXCEPTION 'Aynı anda en fazla 3 bekleyen rezervasyonunuz olabilir.';
     END IF;
 
-    -- Geçerlilik: ödünçteki nüshaların en geç iade tarihinden itibaren 7 gün
-    SELECT MAX(son_iade_tarihi) INTO v_son_iade
-    FROM odunc_islemleri WHERE kitap_id = p_kitap_id AND odunc_durumu <> 'İade Edildi';
-
-    INSERT INTO rezervasyonlar (uye_id, kitap_id, gecerlilik_bitis_tarihi, rezervasyon_durumu)
-    VALUES (p_uye_id, p_kitap_id, GREATEST(COALESCE(v_son_iade, CURRENT_DATE), CURRENT_DATE) + 7, 'Beklemede');
+    -- Teslim alma süresi, kitap üyeye ayrıldığında trigger ile başlar (gecerlilik_bitis_tarihi şimdilik NULL)
+    INSERT INTO rezervasyonlar (uye_id, kitap_id, rezervasyon_durumu)
+    VALUES (p_uye_id, p_kitap_id, 'Beklemede');
 END;
 $$;
 
@@ -1098,6 +1263,74 @@ SELECT u.uye_id, u.uyelik_no, k.ad || ' ' || k.soyad AS ad_soyad, u.uyelik_tipi,
 FROM uyeler u
 JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
 JOIN uyelik_tipleri t ON t.uyelik_tipi = u.uyelik_tipi;
+
+-- -----------------------------------------------------------------------------
+-- RAPOR GÖRÜNÜMLERİ (uygulamadaki "Raporlar ve Kayıtlar" sayfası bu görünümleri sorgular)
+-- -----------------------------------------------------------------------------
+
+-- Rapor 1: Geciken ödünçler ve ödenmemiş cezalar (5 tablo JOIN; iade edilmeyenlerde ceza tahminidir)
+CREATE OR REPLACE VIEW vw_rapor_geciken_ve_cezali AS
+SELECT o.odunc_id, k.ad || ' ' || k.soyad AS uye, k.telefon, kt.kitap_adi, o.son_iade_tarihi,
+       COALESCE(c.gecikme_gun_sayisi, CURRENT_DATE - o.son_iade_tarihi) AS gecikme_gun,
+       COALESCE(c.toplam_ceza_tutari, (CURRENT_DATE - o.son_iade_tarihi) * 5.00) AS ceza_tutari,
+       (c.ceza_id IS NULL) AS tahmini_mi
+FROM odunc_islemleri o
+JOIN uyeler u ON u.uye_id = o.uye_id
+JOIN kullanicilar k ON k.kullanici_id = u.kullanici_id
+JOIN kitaplar kt ON kt.kitap_id = o.kitap_id
+LEFT JOIN cezalar c ON c.odunc_id = o.odunc_id
+WHERE (o.odunc_durumu <> 'İade Edildi' AND o.son_iade_tarihi < CURRENT_DATE)
+   OR c.odeme_durumu = FALSE;
+
+-- Rapor 2: Kitap - yazar eşleşmeleri (M:N ilişkinin çözümü)
+CREATE OR REPLACE VIEW vw_rapor_kitap_yazar AS
+SELECT kt.kitap_id, kt.isbn, kt.kitap_adi, y.yazar_ad || ' ' || y.yazar_soyad AS yazar, y.ulke,
+       ky.yazar_sirasi, ky.katki_rolu
+FROM kitap_yazarlari ky
+JOIN kitaplar kt ON kt.kitap_id = ky.kitap_id
+JOIN yazarlar y ON y.yazar_id = ky.yazar_id;
+
+-- Rapor 3: Şube envanteri (GROUP BY ile özetlenmiş alt sorgular)
+CREATE OR REPLACE VIEW vw_rapor_sube_envanter AS
+SELECT s.sube_id, s.sube_adi, s.sehir || ' / ' || s.ilce AS konum,
+       COALESCE(kt.kitap_sayisi, 0) AS kitap_sayisi,
+       s.toplam_kitap_sayisi AS toplam_nusha,
+       COALESCE(kt.raftaki, 0) AS raftaki_nusha,
+       COALESCE(p.personel_sayisi, 0) AS aktif_personel
+FROM kutuphane_subeleri s
+LEFT JOIN (SELECT sube_id, COUNT(*) AS kitap_sayisi, SUM(mevcut_adet) AS raftaki
+           FROM kitaplar GROUP BY sube_id) kt ON kt.sube_id = s.sube_id
+LEFT JOIN (SELECT pr.sube_id, COUNT(*) AS personel_sayisi
+           FROM personeller pr JOIN kullanicilar k ON k.kullanici_id = pr.kullanici_id
+           WHERE k.aktif_mi GROUP BY pr.sube_id) p ON p.sube_id = s.sube_id;
+
+-- Rapor 4: Personel ve yöneticileri (özyinelemeli ilişki: personeller tablosu kendisiyle JOIN edilir)
+CREATE OR REPLACE VIEW vw_rapor_personel AS
+SELECT p.personel_id, p.sicil_no, k.ad || ' ' || k.soyad AS ad_soyad, p.unvan, s.sube_adi,
+       yk.ad || ' ' || yk.soyad AS yonetici, p.maas, p.ise_giris_tarihi,
+       EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.ise_giris_tarihi))::INTEGER AS hizmet_yili, k.aktif_mi
+FROM personeller p
+JOIN kullanicilar k ON k.kullanici_id = p.kullanici_id
+JOIN kutuphane_subeleri s ON s.sube_id = p.sube_id
+LEFT JOIN personeller y ON y.personel_id = p.yonetici_id
+LEFT JOIN kullanicilar yk ON yk.kullanici_id = y.kullanici_id;
+
+-- Rapor 5: Kategori hiyerarşisi (özyinelemeli ilişki)
+CREATE OR REPLACE VIEW vw_rapor_kategori AS
+SELECT kt.kategori_id, ust.kategori_adi AS ust_kategori, kt.kategori_adi, kt.raf_kodu, kt.aciklama
+FROM kategoriler kt
+LEFT JOIN kategoriler ust ON ust.kategori_id = kt.ust_kategori_id;
+
+-- Rapor 6: En çok ödünç alınan ve en beğenilen kitaplar (vw_kitap_puanlari ile birlikte)
+CREATE OR REPLACE VIEW vw_rapor_populer_kitap AS
+SELECT v.kitap_id, v.kitap_adi,
+       COALESCE(o.toplam, 0) AS toplam_odunc, COALESCE(o.aktif, 0) AS aktif_odunc,
+       COALESCE(r.bekleyen, 0) AS bekleyen_rezervasyon, v.ortalama_puan, v.yorum_sayisi
+FROM vw_kitap_puanlari v
+LEFT JOIN (SELECT kitap_id, COUNT(*) AS toplam, COUNT(*) FILTER (WHERE odunc_durumu <> 'İade Edildi') AS aktif
+           FROM odunc_islemleri GROUP BY kitap_id) o ON o.kitap_id = v.kitap_id
+LEFT JOIN (SELECT kitap_id, COUNT(*) AS bekleyen
+           FROM rezervasyonlar WHERE rezervasyon_durumu = 'Beklemede' GROUP BY kitap_id) r ON r.kitap_id = v.kitap_id;
 
 -- =============================================================================
 -- 6. BAŞLANGIÇ VERİLERİ (SEED DATA)
@@ -1234,9 +1467,9 @@ WHERE odunc_id = 5;
 
 -- 14) Rezervasyonlar (Kürk Mantolu Madonna'nın tek nüshası ödünçte -> 2 kişilik bekleme sırası; Burak Şahin talebini iptal etti)
 INSERT INTO rezervasyonlar (uye_id, kitap_id, talep_tarihi, gecerlilik_bitis_tarihi, rezervasyon_durumu) VALUES
-(2, 5, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_DATE + 7, 'Beklemede'),
-(1, 5, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_DATE + 7, 'Beklemede'),
-(3, 5, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_DATE + 3, 'İptal Edildi');
+(2, 5, CURRENT_TIMESTAMP - INTERVAL '2 days', NULL, 'Beklemede'),
+(1, 5, CURRENT_TIMESTAMP - INTERVAL '1 day', NULL, 'Beklemede'),
+(3, 5, CURRENT_TIMESTAMP - INTERVAL '10 days', NULL, 'İptal Edildi');
 
 -- 15) Kitap yorumları (her biri, yorumu yazan üyenin ödünç geçmişindeki bir kitaba aittir)
 INSERT INTO kitap_yorumlari (kitap_id, uye_id, puan, yorum_metni, yorum_tarihi) VALUES
@@ -1646,15 +1879,15 @@ INSERT INTO odunc_islemleri (uye_id, kitap_id, kopya_no, teslim_eden_personel_id
 
 -- 23) Rezervasyonlar: bekleme sıraları ve tamamlanmış / süresi dolmuş / iptal edilmiş talepler
 INSERT INTO rezervasyonlar (uye_id, kitap_id, talep_tarihi, gecerlilik_bitis_tarihi, rezervasyon_durumu) VALUES
-(11, 38, CURRENT_TIMESTAMP - INTERVAL '4 days', CURRENT_DATE + 35, 'Beklemede'),
-(12, 38, CURRENT_TIMESTAMP - INTERVAL '1 days', CURRENT_DATE + 35, 'Beklemede'),
-(4, 45, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_DATE + 20, 'Beklemede'),
-(8, 45, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_DATE + 20, 'Beklemede'),
-(8, 40, CURRENT_TIMESTAMP - INTERVAL '5 days', CURRENT_DATE + 10, 'Beklemede'),
+(11, 38, CURRENT_TIMESTAMP - INTERVAL '4 days', NULL, 'Beklemede'),
+(12, 38, CURRENT_TIMESTAMP - INTERVAL '1 days', NULL, 'Beklemede'),
+(4, 45, CURRENT_TIMESTAMP - INTERVAL '3 days', NULL, 'Beklemede'),
+(8, 45, CURRENT_TIMESTAMP - INTERVAL '2 days', NULL, 'Beklemede'),
+(8, 40, CURRENT_TIMESTAMP - INTERVAL '5 days', NULL, 'Beklemede'),
 (12, 50, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_DATE - 15, 'Tamamlandı'),
-(9, 45, CURRENT_TIMESTAMP - INTERVAL '45 days', CURRENT_DATE - 23, 'Süresi Doldu'),
-(10, 45, CURRENT_TIMESTAMP - INTERVAL '40 days', CURRENT_DATE - 23, 'İptal Edildi'),
-(2, 15, CURRENT_TIMESTAMP - INTERVAL '20 days', CURRENT_DATE - 2, 'İptal Edildi');
+(9, 45, CURRENT_TIMESTAMP - INTERVAL '45 days', CURRENT_DATE - 28, 'Süresi Doldu'),
+(10, 45, CURRENT_TIMESTAMP - INTERVAL '40 days', NULL, 'İptal Edildi'),
+(2, 15, CURRENT_TIMESTAMP - INTERVAL '20 days', NULL, 'İptal Edildi');
 
 -- 24) Ek yorumlar ve oylar (yorumlar yalnızca üyenin ödünç geçmişindeki kitaplara yazılmıştır)
 INSERT INTO kitap_yorumlari (kitap_id, uye_id, puan, yorum_metni, yorum_tarihi) VALUES

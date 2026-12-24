@@ -76,11 +76,13 @@ namespace KutuphaneYonetimSistemi.Database
     /// </summary>
     public partial class PgDatabaseService
     {
-        public const string SemaSurumu = "2.1";
+        public const string SemaSurumu = "2.2";
         /// <summary>Çevrimdışı önbellek sürümü: şema veya başlangıç verileri değiştiğinde artırılır.</summary>
-        private const string OnbellekSurumu = SemaSurumu + "-veri2";
+        private const string OnbellekSurumu = SemaSurumu + "-veri3";
         public const decimal GunlukCezaTutari = 5.00m;
         public const int MaxBekleyenRezervasyon = 3;
+        /// <summary>Rafa dönen kitap sıradaki üyeye ayrıldığında, üyenin kitabı teslim alabileceği gün sayısı.</summary>
+        public const int RezervasyonTeslimGun = 7;
 
         public string Host { get; set; } = "localhost";
         public string Port { get; set; } = "5432";
@@ -88,6 +90,11 @@ namespace KutuphaneYonetimSistemi.Database
         public string Username { get; set; } = "postgres";
         public string Password { get; set; } = "postgres";
         public bool IsPostgresLiveConnected { get; private set; } = false;
+        /// <summary>PostgreSQL oturumu çalışırken bağlantı koptu. Bu durumda YEREL VERİYE YAZILMAZ: aksi halde
+        /// işlem yapılmış gibi görünür ama bağlantı geri geldiğinde kaybolurdu.</summary>
+        public bool IsConnectionLost { get; private set; } = false;
+        /// <summary>Bağlantı koptuğunda veya yeniden kurulduğunda tetiklenir (ana ekrandaki bağlantı etiketi için).</summary>
+        public event Action ConnectionStateChanged;
         /// <summary>Sunucuya bağlanıldı ama veritabanı eski sürüm (yeniden kurulum gerekli).</summary>
         public bool IsPostgresSchemaOutdated { get; private set; } = false;
         public string LastExecutedSql { get; private set; } = "";
@@ -241,6 +248,7 @@ namespace KutuphaneYonetimSistemi.Database
                     "23503" => "Bu kayıt başka kayıtlarla ilişkili olduğu için işlem tamamlanamadı.",
                     "23514" or "22003" or "22007" or "22008" => "Girilen değerlerden biri geçerli değil. Lütfen bilgileri kontrol edin.",
                     "23502" => "Zorunlu alanlardan biri boş bırakılmış.",
+                    "22001" => "Girilen metinlerden biri izin verilen uzunluğu aşıyor. Lütfen kısaltıp tekrar deneyin.",
                     "40001" or "40P01" or "55P03" => "Kayıt şu anda başka bir işlem tarafından kullanılıyor. Lütfen birkaç saniye sonra tekrar deneyin.",
                     "" or "P0001" => mesaj,
                     _ when kod.StartsWith("08") || kod.StartsWith("28") || kod == "3D000" => "Veritabanı sunucusuna bağlanılamadı. Bağlantı ayarlarını kontrol edin.",
@@ -262,18 +270,38 @@ namespace KutuphaneYonetimSistemi.Database
             if (code == 2 || code == -1)
             {
                 IsPostgresLiveConnected = false;
-                return (false, "Veritabanı sunucusuna ulaşılamadı. Bağlantı ayarlarınızı kontrol edip tekrar deneyin.");
+                IsConnectionLost = true;
+                ConnectionStateChanged?.Invoke();
+                return (false, BaglantiKoptuMesaji);
             }
-
             ReloadFromPostgres();
             SaveState();
             return code == 0 ? (true, null) : (false, ExtractPgError(err));
         }
 
-        /// <summary>Canlı modda SQL'i çalıştırır; çevrimdışı modda simülasyonu uygular.</summary>
+        private const string BaglantiKoptuMesaji =
+            "PostgreSQL sunucusuyla bağlantı kesildi, bu nedenle işlem yapılmadı.\n\n" +
+            "Sunucunun çalıştığını kontrol edip işlemi tekrar deneyin; bağlantı geri geldiğinde kaldığınız yerden devam edebilirsiniz.";
+
+        /// <summary>Kopan PostgreSQL oturumunu aynı ayarlarla yeniden kurmayı dener.</summary>
+        public bool TryReconnect()
+        {
+            if (IsPostgresLiveConnected) return true;
+            if (!IsConnectionLost) return false;
+            if (SemaKontrol() != 0 || !ReloadFromPostgres()) return false;
+            IsPostgresLiveConnected = true;
+            IsConnectionLost = false;
+            SaveState();
+            ConnectionStateChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>Canlı modda SQL'i çalıştırır; çevrimdışı modda simülasyonu uygular. Canlı oturumun bağlantısı
+        /// koptuysa önce yeniden bağlanmayı dener, olmazsa işlemi reddeder (yerel veriye yazmaz).</summary>
         private (bool Success, string Message) Persist(string sql, Action offlineSimulation, string successMessage)
         {
             LastExecutedSql = sql;
+            if (IsConnectionLost && !TryReconnect()) return (false, BaglantiKoptuMesaji);
             if (IsPostgresLiveConnected)
             {
                 var r = ExecLive(sql);
@@ -282,6 +310,7 @@ namespace KutuphaneYonetimSistemi.Database
             else
             {
                 offlineSimulation();
+                FireTriggerRezervasyonSira();
                 SaveState();
             }
             return (true, successMessage);
@@ -290,11 +319,18 @@ namespace KutuphaneYonetimSistemi.Database
         // =========================================================================
         // POSTGRESQL BAĞLANTISI, KURULUM VE OKUMA
         // =========================================================================
+        /// <summary>Sunucuya bağlanır ve veritabanının bu sürüme ait olup olmadığını denetler
+        /// (0 = uygun, 3 = tablolar eski/eksik, diğer = bağlanılamadı).</summary>
+        private int SemaKontrol() => RunPsql(DatabaseName,
+            "SELECT 1 FROM roller LIMIT 1;\nSELECT 1 FROM yorum_engelleri LIMIT 1;\nSELECT 1 FROM vw_rapor_populer_kitap LIMIT 1;\nSELECT fn_uye_odunc_engeli(0);\n",
+            6000, out _, out _);
+
         public bool TryAutoConnectPostgres()
         {
             IsPostgresLiveConnected = false;
             IsPostgresSchemaOutdated = false;
-            int code = RunPsql(DatabaseName, "SELECT 1 FROM roller LIMIT 1;\nSELECT 1 FROM yorum_oylari LIMIT 1;\nSELECT 1 FROM uyelik_tipleri LIMIT 1;\nSELECT 1 FROM yorum_engelleri LIMIT 1;\n", 6000, out _, out _);
+            IsConnectionLost = false;
+            int code = SemaKontrol();
             if (code == 0)
             {
                 IsPostgresLiveConnected = ReloadFromPostgres();
@@ -304,53 +340,87 @@ namespace KutuphaneYonetimSistemi.Database
             {
                 IsPostgresSchemaOutdated = true; // Sunucu var ama tablolar eski / eksik
             }
+            ConnectionStateChanged?.Invoke();
             return IsPostgresLiveConnected;
         }
 
-        public (bool Success, string Message) SetupAndConnectPostgres(string host, string port, string dbName, string user, string pass)
+        /// <summary>Verilen bağlantı bilgileriyle bir işlem dener; başarısız olursa önceki ayarlar aynen geri yüklenir.
+        /// Böylece hatalı bir deneme çalışan bağlantıyı veya kayıtlı ayarları bozmaz.</summary>
+        private (bool Success, string Message) AyarlarlaDene(string host, string port, string dbName, string user, string pass, Func<(bool, string)> islem)
         {
-            Host = host.Trim();
-            Port = port.Trim();
-            DatabaseName = dbName.Trim();
-            Username = user.Trim();
-            Password = pass;
+            var eski = (Host, Port, DatabaseName, Username, Password);
+            (Host, Port, DatabaseName, Username, Password) = ((host ?? "").Trim(), (port ?? "").Trim(), (dbName ?? "").Trim(), (user ?? "").Trim(), pass ?? "");
+            (bool Ok, string Mesaj) sonuc;
+            if (!Regex.IsMatch(Host, @"^[A-Za-z0-9_.:\-]+$") || !Regex.IsMatch(Port, @"^\d{1,5}$") || !Regex.IsMatch(Username, @"^[A-Za-z0-9_.\-]+$"))
+                sonuc = (false, "Sunucu adresi, port ve kullanıcı adı alanlarını kontrol edin (port yalnızca rakamlardan oluşur, örn. 5432).");
+            else if (!Regex.IsMatch(DatabaseName, @"^[a-z_][a-z0-9_]*$"))
+                sonuc = (false, "Veritabanı adı yalnızca küçük harf, rakam ve alt çizgi içerebilir (örn. kutuphane_db).");
+            else if (!File.Exists(GetPsqlPath()))
+                sonuc = (false, "Bu bilgisayarda PostgreSQL istemci aracı (psql) bulunamadı.");
+            else
+                sonuc = islem();
 
-            if (!Regex.IsMatch(DatabaseName, @"^[a-z_][a-z0-9_]*$"))
-                return (false, "Veritabanı adı yalnızca küçük harf, rakam ve alt çizgi içerebilir (örn. kutuphane_db).");
-            if (!File.Exists(GetPsqlPath()))
-                return (false, "Bu bilgisayarda PostgreSQL istemci araçları bulunamadı. Uygulama çevrimdışı (yerel) modda çalışmaya devam ediyor.");
-            if (!File.Exists(_sqlScriptPath))
-                return (false, "Veritabanı kurulum dosyası (veritabani_kurulum.sql) bulunamadı.");
-
-            int conn = RunPsql("postgres", "SELECT 1;", 6000, out _, out string connErr);
-            if (conn != 0)
-            {
-                IsPostgresLiveConnected = false;
-                return (false, "Veritabanı sunucusuna bağlanılamadı.\n\nSunucu adresi, port, kullanıcı adı ve şifreyi kontrol edin.");
-            }
-
-            // Veritabanı yoksa oluştur (varsa hata verir, yok sayılır)
-            RunPsql("postgres", $"CREATE DATABASE {DatabaseName} ENCODING 'UTF8';", 10000, out _, out _, stopOnError: false);
-
-            string script = File.ReadAllText(_sqlScriptPath, Encoding.UTF8);
-            int code = RunPsql(DatabaseName, script, 60000, out _, out string err);
-            if (code != 0)
-            {
-                IsPostgresLiveConnected = false;
-                return (false, "Veritabanı kurulumu tamamlanamadı:\n" + ExtractPgError(err));
-            }
-
-            SaveConnectionConfig();
-            InitializeRelationalSchemaAndSeed(forceReset: true);
-            IsPostgresSchemaOutdated = false;
-            IsPostgresLiveConnected = ReloadFromPostgres();
-            if (!IsPostgresLiveConnected)
-                return (false, "Kurulum tamamlandı ancak tablolar okunamadı. Uygulamayı yeniden başlatın.");
-
-            RunDailyMaintenance();
-            LastExecutedSql = $"-- veritabani_kurulum.sql çalıştırıldı ({Host}:{Port}/{DatabaseName})";
-            return (true, $"'{DatabaseName}' veritabanı kuruldu, başlangıç verileri yüklendi ve bağlantı ayarlarınız kaydedildi.");
+            if (!sonuc.Ok)
+                (Host, Port, DatabaseName, Username, Password) = eski;
+            else
+                SaveConnectionConfig();
+            ConnectionStateChanged?.Invoke();
+            return sonuc;
         }
+
+        private const string SunucuyaBaglanilamadi = "Veritabanı sunucusuna bağlanılamadı.\n\nSunucu adresi, port, kullanıcı adı ve şifreyi kontrol edin. Önceki bağlantı ayarlarınız korundu.";
+
+        /// <summary>Var olan veritabanına yalnızca bağlanır; hiçbir tabloyu veya kaydı değiştirmez.</summary>
+        public (bool Success, string Message) ConnectPostgres(string host, string port, string dbName, string user, string pass) =>
+            AyarlarlaDene(host, port, dbName, user, pass, () =>
+            {
+                int code = SemaKontrol();
+                if (code == 3)
+                    return (false, $"'{DatabaseName}' veritabanına ulaşıldı ancak tabloları bu sürümle uyumlu değil.\n\nTabloları oluşturmak için 'Veritabanını Kur' seçeneğini kullanın.");
+                if (code != 0)
+                    return RunPsql("postgres", "SELECT 1;", 6000, out _, out _) == 0
+                        ? (false, $"Sunucuya ulaşıldı ancak '{DatabaseName}' adında bir veritabanı bulunamadı.\n\nYeni veritabanı oluşturmak için 'Veritabanını Kur' seçeneğini kullanın.")
+                        : (false, SunucuyaBaglanilamadi);
+                if (!ReloadFromPostgres())
+                    return (false, "Bağlantı kuruldu ancak tablolar okunamadı.");
+
+                IsPostgresLiveConnected = true;
+                IsPostgresSchemaOutdated = false;
+                IsConnectionLost = false;
+                SaveState();
+                RunDailyMaintenance();
+                return (true, $"'{DatabaseName}' veritabanına bağlanıldı. Mevcut kayıtlar değiştirilmedi.");
+            });
+
+        /// <summary>Veritabanını kurulum betiğiyle sıfırdan kurar ve bağlanır. Betik tek transaction'dır:
+        /// bir hata olursa hiçbir tablo silinmemiş olur.</summary>
+        public (bool Success, string Message) SetupAndConnectPostgres(string host, string port, string dbName, string user, string pass) =>
+            AyarlarlaDene(host, port, dbName, user, pass, () =>
+            {
+                if (!File.Exists(_sqlScriptPath))
+                    return (false, "Veritabanı kurulum dosyası (veritabani_kurulum.sql) bulunamadı.");
+                if (RunPsql("postgres", "SELECT 1;", 6000, out _, out _) != 0)
+                    return (false, SunucuyaBaglanilamadi);
+
+                // Veritabanı yoksa oluştur (varsa hata verir, yok sayılır)
+                RunPsql("postgres", $"CREATE DATABASE {DatabaseName} ENCODING 'UTF8';", 10000, out _, out _, stopOnError: false);
+
+                string script = "BEGIN;\n" + File.ReadAllText(_sqlScriptPath, Encoding.UTF8) + "\nCOMMIT;\n";
+                int code = RunPsql(DatabaseName, script, 60000, out _, out string err);
+                if (code != 0)
+                    return (false, "Veritabanı kurulumu tamamlanamadı, mevcut kayıtlar olduğu gibi bırakıldı:\n" + ExtractPgError(err));
+
+                InitializeRelationalSchemaAndSeed(forceReset: true);
+                if (!ReloadFromPostgres())
+                    return (false, "Kurulum tamamlandı ancak tablolar okunamadı. Uygulamayı yeniden başlatın.");
+                IsPostgresLiveConnected = true;
+                IsPostgresSchemaOutdated = false;
+                IsConnectionLost = false;
+
+                RunDailyMaintenance();
+                LastExecutedSql = $"-- veritabani_kurulum.sql çalıştırıldı ({Host}:{Port}/{DatabaseName})";
+                return (true, $"'{DatabaseName}' veritabanı kuruldu, başlangıç verileri yüklendi ve bağlantı ayarlarınız kaydedildi.");
+            });
 
         /// <summary>Tüm tabloları COPY ... TO STDOUT (CSV) ile tek psql çağrısında okur ve DataSet'e yükler.</summary>
         public bool ReloadFromPostgres()
@@ -361,7 +431,7 @@ namespace KutuphaneYonetimSistemi.Database
             {
                 string cols = string.Join(", ", t.Columns.Cast<DataColumn>().Select(c => c.ColumnName));
                 sb.Append("\\echo @@TABLO ").Append(t.TableName).Append('\n');
-                sb.Append($"COPY (SELECT {cols} FROM {t.TableName} ORDER BY 1) TO STDOUT WITH (FORMAT csv);\n");
+                sb.Append($"COPY (SELECT {cols} FROM {t.TableName} ORDER BY 1, 2) TO STDOUT WITH (FORMAT csv);\n");
             }
 
             int code = RunPsql(DatabaseName, sb.ToString(), 20000, out string output, out _);
@@ -557,7 +627,7 @@ namespace KutuphaneYonetimSistemi.Database
             Rows("kullanicilar").Any(r => S(r["eposta"]).Equals(e.Trim(), StringComparison.OrdinalIgnoreCase) && I(r["kullanici_id"]) != (haricKullaniciId ?? -1));
         private bool TcExists(string tc) => Rows("kullanicilar").Any(r => S(r["tc_kimlik_no"]) == tc.Trim());
 
-        private static int YasHesapla(DateTime dogum)
+        public static int YasHesapla(DateTime dogum)
         {
             int yas = DateTime.Today.Year - dogum.Year;
             if (dogum.Date > DateTime.Today.AddYears(-yas)) yas--;
@@ -734,9 +804,9 @@ namespace KutuphaneYonetimSistemi.Database
             Db.Tables["cezalar"].Rows.Add(1, 3, 3, 6, 5.00m, 30.00m, false, DBNull.Value, DBNull.Value);
 
             var rez = Db.Tables["rezervasyonlar"];
-            rez.Rows.Add(1, 2, 5, N0.AddDays(-2), T.AddDays(7), "Beklemede");
-            rez.Rows.Add(2, 1, 5, N0.AddDays(-1), T.AddDays(7), "Beklemede");
-            rez.Rows.Add(3, 3, 5, N0.AddDays(-10), T.AddDays(3), "İptal Edildi");
+            rez.Rows.Add(1, 2, 5, N0.AddDays(-2), DBNull.Value, "Beklemede");
+            rez.Rows.Add(2, 1, 5, N0.AddDays(-1), DBNull.Value, "Beklemede");
+            rez.Rows.Add(3, 3, 5, N0.AddDays(-10), DBNull.Value, "İptal Edildi");
 
             var yor = Db.Tables["kitap_yorumlari"];
             yor.Rows.Add(1, 1, 1, 5, "Veritabanı dersi ve ER modelleme için okuduğum en kapsamlı başucu kitabı. Normalizasyon örnekleri çok anlaşılır.", 0, 0, N0.AddDays(-4), DBNull.Value);
@@ -754,9 +824,10 @@ namespace KutuphaneYonetimSistemi.Database
             FireTriggerStokSenkronize();
             FireTriggerUyeSayacVeCezaSenkronize();
             FireTriggerYorumOySayac();
+            FireTriggerRezervasyonSira();
 
-            AddAuditLog("INSERT", "kitap_kopyalari", 1, "Başlangıç katalog ve nüsha verileri yüklendi (trg_kitap_kopya_stok_guncelle)");
-            AddAuditLog("INSERT", "cezalar", 1, "Gecikmeli iade nedeniyle 30.00 TL ceza oluşturuldu (trg_odunc_durum_ve_stok)");
+            AddAuditLog("INSERT", "kitap_kopyalari", 1, "Başlangıç katalog ve nüsha verileri yüklendi");
+            AddAuditLog("INSERT", "cezalar", 1, "Gecikmeli iade nedeniyle 30.00 TL ceza oluşturuldu");
         }
 
         // =========================================================================
@@ -790,6 +861,37 @@ namespace KutuphaneYonetimSistemi.Database
             }
         }
 
+        /// <summary>fn_rezervasyon_sira_guncelle karşılığı: raftaki her nüsha sıradaki ilk uygun üyeye ayrılır ve
+        /// 7 günlük teslim alma süresi başlar. Şu anda kitap alamayan üye sırasını korur ama arkasındakileri bekletmez.</summary>
+        public void FireTriggerRezervasyonSira()
+        {
+            foreach (var grup in Rows("rezervasyonlar").Where(r => S(r["rezervasyon_durumu"]) == "Beklemede").GroupBy(r => I(r["kitap_id"])).ToList())
+            {
+                int rafta = I(Find("kitaplar", "kitap_id", grup.Key)?["mevcut_adet"]);
+                var ayrilan = grup.Where(r => UyeOduncEngeli(I(r["uye_id"])) == null)
+                    .OrderBy(r => r["gecerlilik_bitis_tarihi"] == DBNull.Value ? 1 : 0)
+                    .ThenBy(r => Convert.ToDateTime(r["talep_tarihi"])).ThenBy(r => I(r["rezervasyon_id"]))
+                    .Take(rafta).ToHashSet();
+                foreach (var r in grup)
+                {
+                    if (!ayrilan.Contains(r)) { if (r["gecerlilik_bitis_tarihi"] != DBNull.Value) r["gecerlilik_bitis_tarihi"] = DBNull.Value; }
+                    else if (r["gecerlilik_bitis_tarihi"] == DBNull.Value) r["gecerlilik_bitis_tarihi"] = DateTime.Today.AddDays(RezervasyonTeslimGun);
+                }
+            }
+        }
+
+        /// <summary>trg_kullanici_pasif_rezervasyon karşılığı: pasife alınan üyenin bekleyen talepleri iptal edilir.</summary>
+        private void PasifUyeRezervasyonIptal(int kullaniciId)
+        {
+            var u = Find("uyeler", "kullanici_id", kullaniciId);
+            if (u == null) return;
+            foreach (var r in Rows("rezervasyonlar").Where(r => I(r["uye_id"]) == I(u["uye_id"]) && S(r["rezervasyon_durumu"]) == "Beklemede").ToList())
+            {
+                r["rezervasyon_durumu"] = "İptal Edildi";
+                AddAuditLog("UPDATE", "rezervasyonlar", I(r["rezervasyon_id"]), "Rezervasyon güncellendi (İptal Edildi) — değişen alanlar: rezervasyon_durumu");
+            }
+        }
+
         public void FireTriggerYorumOySayac()
         {
             var oylar = Rows("yorum_oylari").ToList();
@@ -808,7 +910,7 @@ namespace KutuphaneYonetimSistemi.Database
             Db.Tables["sistem_loglari"].Rows.Add(nextId, kulId, islemTipi, tablo, kayitId, aciklama.Length > 255 ? aciklama.Substring(0, 255) : aciklama, DateTime.Now);
         }
 
-        /// <summary>Süresi geçen ödünçleri 'Gecikmiş', süresi dolan rezervasyonları 'Süresi Doldu' yapar (CALL sp_gunluk_durum_guncelle).</summary>
+        /// <summary>Süresi geçen ödünçleri 'Gecikmiş', kendisine ayrılan kitabı süresinde almayan üyenin talebini 'Süresi Doldu' yapar (CALL sp_gunluk_durum_guncelle).</summary>
         public void RunDailyMaintenance()
         {
             if (IsPostgresLiveConnected)
@@ -824,13 +926,17 @@ namespace KutuphaneYonetimSistemi.Database
                 AddAuditLog("UPDATE", "odunc_islemleri", I(o["odunc_id"]), "Ödünç işlemi güncellendi (Gecikmiş) — değişen alanlar: odunc_durumu");
                 degisti = true;
             }
-            foreach (var r in Rows("rezervasyonlar").Where(r => S(r["rezervasyon_durumu"]) == "Beklemede" && Convert.ToDateTime(r["gecerlilik_bitis_tarihi"]) < DateTime.Today))
+            FireTriggerRezervasyonSira();
+            foreach (var r in Rows("rezervasyonlar").Where(r => S(r["rezervasyon_durumu"]) == "Beklemede" && r["gecerlilik_bitis_tarihi"] != DBNull.Value
+                                                                && Convert.ToDateTime(r["gecerlilik_bitis_tarihi"]) < DateTime.Today).ToList())
             {
                 r["rezervasyon_durumu"] = "Süresi Doldu";
                 AddAuditLog("UPDATE", "rezervasyonlar", I(r["rezervasyon_id"]), "Rezervasyon güncellendi (Süresi Doldu) — değişen alanlar: rezervasyon_durumu");
                 degisti = true;
             }
-            if (degisti) SaveState();
+            if (!degisti) return;
+            FireTriggerRezervasyonSira();
+            SaveState();
         }
 
         // =========================================================================
@@ -845,6 +951,12 @@ namespace KutuphaneYonetimSistemi.Database
             if (ka.Length == 0 || string.IsNullOrEmpty(sifre))
             {
                 hata = "Kullanıcı adı ve şifre boş bırakılamaz.";
+                return null;
+            }
+
+            if (IsConnectionLost && !TryReconnect())
+            {
+                hata = "PostgreSQL sunucusuyla bağlantı kesildi. Sunucuyu kontrol edip tekrar deneyin.";
                 return null;
             }
 
@@ -909,7 +1021,7 @@ namespace KutuphaneYonetimSistemi.Database
             string aciklama = $"{CurrentUser.AdSoyad} oturumu kapattı.";
             if (IsPostgresLiveConnected)
                 ExecLive($"INSERT INTO sistem_loglari (kullanici_id, islem_tipi, ilgili_tablo, ilgili_kayit_id, aciklama) VALUES ({CurrentUser.KullaniciId}, 'LOGOUT', 'kullanicilar', {CurrentUser.KullaniciId}, {Q(aciklama)});");
-            else
+            else if (!IsConnectionLost)
             {
                 AddAuditLog("LOGOUT", "kullanicilar", CurrentUser.KullaniciId, aciklama);
                 SaveState();
@@ -1014,6 +1126,25 @@ namespace KutuphaneYonetimSistemi.Database
             }, "Şifreniz başarıyla değiştirildi.");
         }
 
+        /// <summary>Şifresini unutan üyeye (görevli) veya personele (yalnızca yönetici) geçici şifre üretir.</summary>
+        public (bool Success, string Message) ResetPassword(int kullaniciId)
+        {
+            var k = Find("kullanicilar", "kullanici_id", kullaniciId);
+            if (k == null) return (false, "Kullanıcı bulunamadı.");
+            if (CurrentUser?.IsStaff != true) return (false, "Şifre sıfırlama yalnızca kütüphane görevlileri tarafından yapılabilir.");
+            if (kullaniciId == CurrentUser.KullaniciId) return (false, "Kendi şifrenizi 'Şifremi Değiştir' penceresinden değiştirebilirsiniz.");
+            if (I(k["rol_id"]) != 3 && !CurrentUser.IsAdmin) return (false, "Personel şifrelerini yalnızca yönetici sıfırlayabilir.");
+
+            string ka = S(k["kullanici_adi"]), adSoyad = $"{k["ad"]} {k["soyad"]}";
+            string gecici = GenerateTemporaryPassword();
+            string hash = HashPassword(ka, gecici);
+            return Persist($"UPDATE kullanicilar SET sifre_hash = {Q(hash)} WHERE kullanici_id = {kullaniciId};", () =>
+            {
+                k["sifre_hash"] = hash;
+                AddAuditLog("UPDATE", "kullanicilar", kullaniciId, $"Kullanıcı hesabı güncellendi ({ka}) — değişen alanlar: sifre_hash");
+            }, $"{adSoyad} için geçici şifre oluşturuldu.\n\n• Kullanıcı Adı: {ka}\n• Geçici Şifre: {gecici}\n\nEski şifre artık geçersizdir. Bu şifreyi kullanıcıya iletin; ilk girişinden sonra 'Şifremi Değiştir' ile değiştirmelidir.");
+        }
+
         /// <summary>Üyenin kendi iletişim/adres bilgilerini güncellemesi (ad, soyad, TC ve üyelik türü değiştirilemez).</summary>
         public (bool Success, string Message) UpdateOwnProfile(string eposta, string telefon, string il, string ilce, string adres)
         {
@@ -1061,8 +1192,8 @@ namespace KutuphaneYonetimSistemi.Database
         // =========================================================================
         // STORED PROCEDURE ÇAĞRILARI: ÖDÜNÇ / İADE / CEZA / SÜRE UZATMA
         // =========================================================================
-        /// <summary>Ödünç verme ön kontrolü (CALL sp_kitap_odunc_ver ile aynı kurallar). Uygunsa null döner.</summary>
-        public string CheckLoanEligibility(int uyeId, int kitapId)
+        /// <summary>Üye şu anda kitap ödünç alamıyorsa sebebini, alabiliyorsa null döndürür (fn_uye_odunc_engeli karşılığı).</summary>
+        public string UyeOduncEngeli(int uyeId)
         {
             var uyeRow = Find("uyeler", "uye_id", uyeId);
             if (uyeRow == null) return "Üye kaydı bulunamadı.";
@@ -1076,17 +1207,43 @@ namespace KutuphaneYonetimSistemi.Database
 
             var kural = GetUyelikKurali(S(uyeRow["uyelik_tipi"]));
             if (I(uyeRow["aktif_odunc_sayisi"]) >= kural.MaxOdunc) return $"{kural.Tip} üyeleri aynı anda en fazla {kural.MaxOdunc} kitap ödünç alabilir.";
+            return null;
+        }
+
+        /// <summary>Kitabın rafta olup sıradaki üyelere ayrılmış (teslim alma süresi başlamış) nüsha sayısı.</summary>
+        public int AyrilanNushaSayisi(int kitapId, int? haricUyeId = null) =>
+            Rows("rezervasyonlar").Count(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede"
+                                              && r["gecerlilik_bitis_tarihi"] != DBNull.Value && I(r["uye_id"]) != (haricUyeId ?? -1));
+
+        /// <summary>Ödünç verme ön kontrolü (CALL sp_kitap_odunc_ver ile aynı kurallar). Uygunsa null döner.</summary>
+        public string CheckLoanEligibility(int uyeId, int kitapId)
+        {
+            string engel = UyeOduncEngeli(uyeId);
+            if (engel != null) return engel;
 
             if (Rows("odunc_islemleri").Any(o => I(o["uye_id"]) == uyeId && I(o["kitap_id"]) == kitapId && S(o["odunc_durumu"]) != "İade Edildi"))
                 return "Üye bu kitabın bir nüshasını zaten ödünç almış durumda.";
 
-            // Rezervasyon sırası: rafta kalan nüshalar, bu üyeden ÖNCE talepte bulunan üyelere ayrılır
-            var bekleyen = Rows("rezervasyonlar").Where(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede").ToList();
-            var kendi = bekleyen.FirstOrDefault(r => I(r["uye_id"]) == uyeId);
-            int oncelikli = bekleyen.Count(r => I(r["uye_id"]) != uyeId && (kendi == null || Convert.ToDateTime(r["talep_tarihi"]) < Convert.ToDateTime(kendi["talep_tarihi"])));
+            // Rezervasyon sırası: teslim alma süresi başlamış üyelere ayrılan nüshalar başkasına verilemez
+            int ayrilan = AyrilanNushaSayisi(kitapId, uyeId);
+            bool kendisineAyrildi = AyrilanNushaSayisi(kitapId) > ayrilan;
             int rafta = I(Find("kitaplar", "kitap_id", kitapId)?["mevcut_adet"]);
-            if (oncelikli >= rafta && rafta > 0) return $"Raftaki nüshalar, bu kitabı daha önce rezerve eden {oncelikli} üye için ayrılmıştır.";
+            if (!kendisineAyrildi && ayrilan >= rafta && rafta > 0) return $"Raftaki nüshalar, bu kitabı daha önce rezerve eden {ayrilan} üye için ayrılmıştır.";
             return null;
+        }
+
+        /// <summary>Nüsha rafa döndüğünde görevliye gösterilecek "sıradaki üye" notu; kitabı bekleyen yoksa boş metin.</summary>
+        private string SiradakiUyeNotu(int kitapId)
+        {
+            var bekleyen = Rows("rezervasyonlar").Where(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede").ToList();
+            if (bekleyen.Count == 0) return "";
+            var siradaki = bekleyen.Where(r => r["gecerlilik_bitis_tarihi"] != DBNull.Value)
+                .OrderByDescending(r => Convert.ToDateTime(r["gecerlilik_bitis_tarihi"])).ThenByDescending(r => Convert.ToDateTime(r["talep_tarihi"])).FirstOrDefault();
+            if (siradaki == null)
+                return "\n\n📌 Bu kitabı bekleyen üyeler var ancak şu anda hiçbiri kitap alabilecek durumda değil (borç, gecikme veya dolu limit). Nüsha rafta serbesttir.";
+            var kul = UyeKullaniciRow(I(siradaki["uye_id"]));
+            return $"\n\n📌 DİKKAT: Bu kitap için rezervasyon sırası var.\nNüshayı sıradaki üyeye ayırın: {kul?["ad"]} {kul?["soyad"]} (Tel: {S(kul?["telefon"])})\n" +
+                   $"Üye kitabı {Convert.ToDateTime(siradaki["gecerlilik_bitis_tarihi"]):dd.MM.yyyy} tarihine kadar teslim alabilir.";
         }
 
         public (bool Success, string Message) CallSpKitapOduncVer(int uyeId, int kitapId, int kopyaNo, int personelId)
@@ -1158,14 +1315,7 @@ namespace KutuphaneYonetimSistemi.Database
                 ? $"• {gecikme} gün gecikme nedeniyle üyenin hesabına {gecikme * GunlukCezaTutari:N2} TL gecikme cezası yansıtıldı."
                 : "• Kitap zamanında teslim edildi, ceza yok.");
 
-            // Bu kitabı bekleyen ilk üyeyi görevliye bildir
-            var siradaki = Rows("rezervasyonlar").Where(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede")
-                                                 .OrderBy(r => Convert.ToDateTime(r["talep_tarihi"])).FirstOrDefault();
-            if (siradaki != null)
-            {
-                var kul = UyeKullaniciRow(I(siradaki["uye_id"]));
-                sb.Append($"\n\n📌 DİKKAT: Bu kitap için rezervasyon sırası var.\nNüshayı sıradaki üyeye ayırın: {kul?["ad"]} {kul?["soyad"]} (Tel: {S(kul?["telefon"])})");
-            }
+            sb.Append(SiradakiUyeNotu(kitapId));
             return (true, sb.ToString());
         }
 
@@ -1191,18 +1341,27 @@ namespace KutuphaneYonetimSistemi.Database
                           (kalan > 0 ? $"Üyenin kalan borcu: {kalan:N2} TL" : "Üyenin ödenmemiş borcu kalmadı."));
         }
 
-        public (bool Success, string Message) ExtendLoan(int oduncId, int uyeId)
+        /// <summary>Ödüncün süresi uzatılamıyorsa sebebini, uzatılabiliyorsa null döndürür (sp_odunc_sure_uzat kuralları).</summary>
+        public string UzatmaEngeli(int oduncId, int uyeId)
         {
             var o = Find("odunc_islemleri", "odunc_id", oduncId);
-            if (o == null || I(o["uye_id"]) != uyeId) return (false, "Size ait böyle bir ödünç kaydı bulunamadı.");
-            if (S(o["odunc_durumu"]) == "İade Edildi") return (false, "İade edilmiş bir kitabın süresi uzatılamaz.");
+            if (o == null || I(o["uye_id"]) != uyeId) return "Size ait böyle bir ödünç kaydı bulunamadı.";
+            if (S(o["odunc_durumu"]) == "İade Edildi") return "İade edilmiş bir kitabın süresi uzatılamaz.";
             if (S(o["odunc_durumu"]) == "Gecikmiş" || Convert.ToDateTime(o["son_iade_tarihi"]) < DateTime.Today)
-                return (false, "İade tarihi geçmiş kitapların süresi uzatılamaz. Lütfen kitabı kütüphaneye iade edin.");
-            if (I(o["uzatma_sayisi"]) >= 1) return (false, "Bu ödünç işleminin süresi daha önce uzatılmış. Bir ödünç yalnızca bir kez uzatılabilir.");
+                return "İade tarihi geçmiş kitapların süresi uzatılamaz. Lütfen kitabı kütüphaneye iade edin.";
+            if (I(o["uzatma_sayisi"]) >= 1) return "Bu ödünç işleminin süresi daha önce uzatılmış. Bir ödünç yalnızca bir kez uzatılabilir.";
             int kitapId = I(o["kitap_id"]);
             if (Rows("rezervasyonlar").Any(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede"))
-                return (false, "Bu kitabı sırada bekleyen başka üyeler olduğu için süre uzatılamaz.");
-            if (M(Find("uyeler", "uye_id", uyeId)?["toplam_ceza_borcu"]) > 0) return (false, "Ödenmemiş ceza borcunuz olduğu için süre uzatılamaz.");
+                return "Bu kitabı sırada bekleyen başka üyeler olduğu için süre uzatılamaz.";
+            if (M(Find("uyeler", "uye_id", uyeId)?["toplam_ceza_borcu"]) > 0) return "Ödenmemiş ceza borcunuz olduğu için süre uzatılamaz.";
+            return null;
+        }
+
+        public (bool Success, string Message) ExtendLoan(int oduncId, int uyeId)
+        {
+            string engel = UzatmaEngeli(oduncId, uyeId);
+            if (engel != null) return (false, engel);
+            var o = Find("odunc_islemleri", "odunc_id", oduncId);
 
             var kural = GetUyelikKuraliByUye(uyeId);
             DateTime yeniTarih = Convert.ToDateTime(o["son_iade_tarihi"]).AddDays(kural.SureGun);
@@ -1219,18 +1378,19 @@ namespace KutuphaneYonetimSistemi.Database
             if (Rows("sistem_loglari").Any(l => S(l["islem_tipi"]) == "KIDEM_ZAMMI" && Convert.ToDateTime(l["islem_zamani"]).Year == DateTime.Today.Year))
                 return (false, $"{DateTime.Today.Year} yılı kıdem zammı zaten uygulanmış. Aynı yıl içinde ikinci kez uygulanamaz.");
 
-            int adet = Db.Tables["personeller"].Rows.Count;
+            var aktifler = Rows("personeller").Where(p => B(Find("kullanicilar", "kullanici_id", I(p["kullanici_id"]))?["aktif_mi"])).ToList();
+            int adet = aktifler.Count;
             return Persist("CALL sp_personel_kidem_zammi();", () =>
             {
-                foreach (DataRow pr in Db.Tables["personeller"].Rows)
+                foreach (DataRow pr in aktifler)
                 {
                     DateTime giris = Convert.ToDateTime(pr["ise_giris_tarihi"]);
                     int kidem = YasHesapla(giris);
-                    decimal oran = kidem <= 3 ? 1.04m : (kidem <= 6 ? 1.06m : 1.08m);
+                    decimal oran = kidem < 3 ? 1.04m : (kidem < 6 ? 1.06m : 1.08m);
                     pr["maas"] = Math.Round(M(pr["maas"]) * oran, 2);
                 }
                 AddAuditLog("KIDEM_ZAMMI", "personeller", 0, $"{DateTime.Today.Year} yılı kıdem zammı uygulandı ({adet} personel).");
-            }, $"{DateTime.Today.Year} yılı kıdem zammı uygulandı.\n• 0-3 yıl: %4\n• 3-6 yıl: %6\n• 6+ yıl: %8\nToplam {adet} personel. (Bu işlem yılda bir kez yapılabilir.)");
+            }, $"{DateTime.Today.Year} yılı kıdem zammı uygulandı.\n• 3 yıldan az: %4\n• 3 yıl ve üzeri: %6\n• 6 yıl ve üzeri: %8\nToplam {adet} aktif personel. (Bu işlem yılda bir kez yapılabilir.)");
         }
 
         // =========================================================================
@@ -1245,11 +1405,19 @@ namespace KutuphaneYonetimSistemi.Database
             if (Rows("kitaplar").Any(r => NormalizeIsbn(S(r["isbn"])) == n && I(r["kitap_id"]) != (haricKitapId ?? -1)))
                 return "Bu ISBN numarasına sahip bir kitap zaten kayıtlı.";
             if (string.IsNullOrWhiteSpace(kitapAdi)) return "Kitap adı zorunludur.";
+            if (kitapAdi.Trim().Length > 150) return "Kitap adı en fazla 150 karakter olabilir.";
             if (basimYili < 1450 || basimYili > DateTime.Today.Year) return $"Basım yılı 1450 ile {DateTime.Today.Year} arasında olmalıdır.";
             if (sayfaSayisi <= 0) return "Sayfa sayısı pozitif bir sayı olmalıdır.";
             if (string.IsNullOrWhiteSpace(dil)) return "Dil alanı zorunludur.";
             return null;
         }
+
+        /// <summary>Tek yazar 'Ana Yazar'; birden fazla yazarda ilki 'Baş Yazar', diğerleri 'Ortak Yazar' olur.</summary>
+        private static string YazarRolu(int sira, int toplam) => toplam == 1 ? "Ana Yazar" : (sira == 0 ? "Baş Yazar" : "Ortak Yazar");
+
+        /// <summary>Kitabın yazarları, yazar sırasına göre.</summary>
+        public List<int> GetBookAuthorIds(int kitapId) =>
+            Rows("kitap_yazarlari").Where(r => I(r["kitap_id"]) == kitapId).OrderBy(r => I(r["yazar_sirasi"])).Select(r => I(r["yazar_id"])).ToList();
 
         private int _barkodOfset = 0;
         private string NextBarcode()
@@ -1263,12 +1431,14 @@ namespace KutuphaneYonetimSistemi.Database
             return $"BRK-{DateTime.Today.Year}-{max + _barkodOfset:D4}";
         }
 
-        public (bool Success, string Message) AddBook(string isbn, string kitapAdi, int kategoriId, int yayineviId, int subeId, int basimYili, int sayfaSayisi, string dil, int yazarId, int kopyaAdedi, string rafKonumu)
+        public (bool Success, string Message) AddBook(string isbn, string kitapAdi, int kategoriId, int yayineviId, int subeId, int basimYili, int sayfaSayisi, string dil, IReadOnlyList<int> yazarIds, int kopyaAdedi, string rafKonumu)
         {
             string err = ValidateBook(isbn, kitapAdi, basimYili, sayfaSayisi, dil, null);
             if (err != null) return (false, err);
             if (kopyaAdedi < 1 || kopyaAdedi > 50) return (false, "Eklenecek nüsha adedi 1 ile 50 arasında olmalıdır.");
-            if (yazarId <= 0) return (false, "Lütfen kitabın yazarını seçin.");
+            var yazarlar = (yazarIds ?? Array.Empty<int>()).Where(y => y > 0).Distinct().ToList();
+            if (yazarlar.Count == 0) return (false, "Lütfen kitabın en az bir yazarını seçin.");
+            if (kategoriId <= 0 || yayineviId <= 0 || subeId <= 0) return (false, "Lütfen kategori, yayınevi ve şube seçin.");
 
             string raf = string.IsNullOrWhiteSpace(rafKonumu) ? S(Find("kategoriler", "kategori_id", kategoriId)?["raf_kodu"]) : rafKonumu.Trim();
             _barkodOfset = 0;
@@ -1278,7 +1448,8 @@ namespace KutuphaneYonetimSistemi.Database
             const string kid = "currval(pg_get_serial_sequence('kitaplar', 'kitap_id'))";
             var sb = new StringBuilder();
             sb.AppendLine($"INSERT INTO kitaplar (isbn, kitap_adi, kategori_id, yayinevi_id, sube_id, basim_yili, sayfa_sayisi, dil) VALUES ({Q(isbn.Trim())}, {Q(kitapAdi.Trim())}, {kategoriId}, {yayineviId}, {subeId}, {basimYili}, {sayfaSayisi}, {Q(dil.Trim())});");
-            sb.AppendLine($"INSERT INTO kitap_yazarlari (kitap_id, yazar_id, yazar_sirasi, katki_rolu) VALUES ({kid}, {yazarId}, 1, 'Ana Yazar');");
+            for (int i = 0; i < yazarlar.Count; i++)
+                sb.AppendLine($"INSERT INTO kitap_yazarlari (kitap_id, yazar_id, yazar_sirasi, katki_rolu) VALUES ({kid}, {yazarlar[i]}, {i + 1}, {Q(YazarRolu(i, yazarlar.Count))});");
             for (int i = 0; i < kopyaAdedi; i++)
                 sb.AppendLine($"INSERT INTO kitap_kopyalari (kitap_id, kopya_no, barkod_no, kondisyon_durumu, kopya_durumu, raf_konumu) VALUES ({kid}, {i + 1}, {Q(barkodlar[i])}, 'Yeni', 'Rafta', {QN(raf)});");
 
@@ -1286,7 +1457,8 @@ namespace KutuphaneYonetimSistemi.Database
             {
                 int nextId = NextId("kitaplar", "kitap_id");
                 Db.Tables["kitaplar"].Rows.Add(nextId, isbn.Trim(), kitapAdi.Trim(), kategoriId, yayineviId, subeId, basimYili, sayfaSayisi, dil.Trim(), 0, 0);
-                Db.Tables["kitap_yazarlari"].Rows.Add(nextId, yazarId, 1, "Ana Yazar");
+                for (int i = 0; i < yazarlar.Count; i++)
+                    Db.Tables["kitap_yazarlari"].Rows.Add(nextId, yazarlar[i], i + 1, YazarRolu(i, yazarlar.Count));
                 for (int i = 0; i < kopyaAdedi; i++)
                     Db.Tables["kitap_kopyalari"].Rows.Add(nextId, i + 1, barkodlar[i], "Yeni", "Rafta", raf);
                 FireTriggerStokSenkronize();
@@ -1294,21 +1466,24 @@ namespace KutuphaneYonetimSistemi.Database
             }, $"'{kitapAdi.Trim()}' kitabı {kopyaAdedi} nüsha ile kataloğa eklendi.\nBarkodlar: {barkodlar.First()} … {barkodlar.Last()}");
         }
 
-        public (bool Success, string Message) UpdateBook(int kitapId, string isbn, string kitapAdi, int kategoriId, int yayineviId, int subeId, int basimYili, int sayfaSayisi, string dil, int yazarId)
+        public (bool Success, string Message) UpdateBook(int kitapId, string isbn, string kitapAdi, int kategoriId, int yayineviId, int subeId, int basimYili, int sayfaSayisi, string dil, IReadOnlyList<int> yazarIds)
         {
             var row = Find("kitaplar", "kitap_id", kitapId);
             if (row == null) return (false, "Güncellenecek kitap bulunamadı. Lütfen listeden bir kitap seçin.");
             string err = ValidateBook(isbn, kitapAdi, basimYili, sayfaSayisi, dil, kitapId);
             if (err != null) return (false, err);
 
-            var yazarlar = Rows("kitap_yazarlari").Where(r => I(r["kitap_id"]) == kitapId).ToList();
+            var yazarlar = (yazarIds ?? Array.Empty<int>()).Where(y => y > 0).Distinct().ToList();
+            if (yazarlar.Count == 0) return (false, "Lütfen kitabın en az bir yazarını seçin.");
+            if (kategoriId <= 0 || yayineviId <= 0 || subeId <= 0) return (false, "Lütfen kategori, yayınevi ve şube seçin.");
             var sb = new StringBuilder();
             sb.AppendLine($"UPDATE kitaplar SET isbn = {Q(isbn.Trim())}, kitap_adi = {Q(kitapAdi.Trim())}, kategori_id = {kategoriId}, yayinevi_id = {yayineviId}, sube_id = {subeId}, basim_yili = {basimYili}, sayfa_sayisi = {sayfaSayisi}, dil = {Q(dil.Trim())} WHERE kitap_id = {kitapId};");
-            bool yazarDegisir = yazarId > 0 && yazarlar.Count <= 1 && (yazarlar.Count == 0 || I(yazarlar[0]["yazar_id"]) != yazarId);
+            bool yazarDegisir = !GetBookAuthorIds(kitapId).SequenceEqual(yazarlar);
             if (yazarDegisir)
             {
                 sb.AppendLine($"DELETE FROM kitap_yazarlari WHERE kitap_id = {kitapId};");
-                sb.AppendLine($"INSERT INTO kitap_yazarlari (kitap_id, yazar_id, yazar_sirasi, katki_rolu) VALUES ({kitapId}, {yazarId}, 1, 'Ana Yazar');");
+                for (int i = 0; i < yazarlar.Count; i++)
+                    sb.AppendLine($"INSERT INTO kitap_yazarlari (kitap_id, yazar_id, yazar_sirasi, katki_rolu) VALUES ({kitapId}, {yazarlar[i]}, {i + 1}, {Q(YazarRolu(i, yazarlar.Count))});");
             }
 
             return Persist(sb.ToString(), () =>
@@ -1318,13 +1493,14 @@ namespace KutuphaneYonetimSistemi.Database
                 row["sayfa_sayisi"] = sayfaSayisi; row["dil"] = dil.Trim();
                 if (yazarDegisir)
                 {
-                    foreach (var y in yazarlar) y.Delete();
+                    foreach (var y in Rows("kitap_yazarlari").Where(r => I(r["kitap_id"]) == kitapId).ToList()) y.Delete();
                     Db.Tables["kitap_yazarlari"].AcceptChanges();
-                    Db.Tables["kitap_yazarlari"].Rows.Add(kitapId, yazarId, 1, "Ana Yazar");
+                    for (int i = 0; i < yazarlar.Count; i++)
+                        Db.Tables["kitap_yazarlari"].Rows.Add(kitapId, yazarlar[i], i + 1, YazarRolu(i, yazarlar.Count));
                 }
                 FireTriggerStokSenkronize();
                 AddAuditLog("UPDATE", "kitaplar", kitapId, $"Kitap güncellendi ({kitapAdi.Trim()})");
-            }, $"'{kitapAdi.Trim()}' kitabının bilgileri güncellendi." + (yazarlar.Count > 1 ? "\n(Not: Çok yazarlı kitapların yazar listesi değiştirilmedi.)" : ""));
+            }, $"'{kitapAdi.Trim()}' kitabının bilgileri güncellendi.");
         }
 
         public (bool Success, string Message) DeleteBook(int kitapId)
@@ -1365,12 +1541,14 @@ namespace KutuphaneYonetimSistemi.Database
             string raf = !string.IsNullOrWhiteSpace(rafKonumu) ? rafKonumu.Trim()
                        : mevcut.Select(r => S(r["raf_konumu"])).FirstOrDefault(x => x.Length > 0) ?? "";
 
-            return Persist($"INSERT INTO kitap_kopyalari (kitap_id, kopya_no, barkod_no, kondisyon_durumu, kopya_durumu, raf_konumu) VALUES ({kitapId}, {nextNo}, {Q(barkod)}, {Q(kondisyon)}, 'Rafta', {QN(raf)});", () =>
+            string kitapAdi = S(kitap["kitap_adi"]);
+            var res = Persist($"INSERT INTO kitap_kopyalari (kitap_id, kopya_no, barkod_no, kondisyon_durumu, kopya_durumu, raf_konumu) VALUES ({kitapId}, {nextNo}, {Q(barkod)}, {Q(kondisyon)}, 'Rafta', {QN(raf)});", () =>
             {
                 Db.Tables["kitap_kopyalari"].Rows.Add(kitapId, nextNo, barkod, kondisyon, "Rafta", raf);
                 FireTriggerStokSenkronize();
                 AddAuditLog("INSERT", "kitap_kopyalari", kitapId, $"Nüsha eklendi ({barkod})");
-            }, $"'{kitap["kitap_adi"]}' için yeni nüsha eklendi.\n• Nüsha No: {nextNo}\n• Barkod: {barkod}\nNüsha rafa eklendi ve stok bilgisi güncellendi.");
+            }, $"'{kitapAdi}' için yeni nüsha eklendi.\n• Nüsha No: {nextNo}\n• Barkod: {barkod}\nNüsha rafa eklendi ve stok bilgisi güncellendi.");
+            return res.Success ? (true, res.Message + SiradakiUyeNotu(kitapId)) : res;
         }
 
         /// <summary>Nüshanın Rafta / Bakımda / Kayıp durumunu değiştirir. Ödünçteki nüsha ancak iade ile rafa döner.</summary>
@@ -1383,12 +1561,14 @@ namespace KutuphaneYonetimSistemi.Database
             if (eski == "Ödünçte") return (false, "Ödünçteki bir nüshanın durumu değiştirilemez. Önce iade alınmalıdır.");
             if (eski == yeniDurum) return (false, $"Nüsha zaten '{yeniDurum}' durumunda.");
 
-            return Persist($"UPDATE kitap_kopyalari SET kopya_durumu = {Q(yeniDurum)} WHERE kitap_id = {kitapId} AND kopya_no = {kopyaNo};", () =>
+            string barkod = S(k["barkod_no"]);
+            var res = Persist($"UPDATE kitap_kopyalari SET kopya_durumu = {Q(yeniDurum)} WHERE kitap_id = {kitapId} AND kopya_no = {kopyaNo};", () =>
             {
                 k["kopya_durumu"] = yeniDurum;
                 FireTriggerStokSenkronize();
                 AddAuditLog("UPDATE", "kitap_kopyalari", kitapId, $"Nüsha güncellendi ({k["barkod_no"]}) — değişen alanlar: kopya_durumu");
-            }, $"{k["barkod_no"]} barkodlu nüshanın durumu '{eski}' → '{yeniDurum}' olarak güncellendi. Kitabın stok bilgisi de güncellendi.");
+            }, $"{barkod} barkodlu nüshanın durumu '{eski}' → '{yeniDurum}' olarak güncellendi. Kitabın stok bilgisi de güncellendi.");
+            return res.Success && yeniDurum == "Rafta" ? (true, res.Message + SiradakiUyeNotu(kitapId)) : res;
         }
 
         // =========================================================================
@@ -1400,13 +1580,7 @@ namespace KutuphaneYonetimSistemi.Database
             return u == null ? null : Find("kullanicilar", "kullanici_id", I(u["kullanici_id"]));
         }
 
-        private DataRow UyeKullaniciRowPersonel(int personelId)
-        {
-            var p = Find("personeller", "personel_id", personelId);
-            return p == null ? null : Find("kullanicilar", "kullanici_id", I(p["kullanici_id"]));
-        }
-
-        public (bool Success, string Message) UpdateMember(int uyeId, string ad, string soyad, string telefon, string eposta, string il, string ilce, string adresDetay, string uyelikTipi)
+        public (bool Success, string Message) UpdateMember(int uyeId, string ad, string soyad, string telefon, string eposta, string il, string ilce, string adresDetay, string uyelikTipi, DateTime dogumTarihi)
         {
             var uRow = Find("uyeler", "uye_id", uyeId);
             if (uRow == null) return (false, "Lütfen listeden bir üye seçin.");
@@ -1417,12 +1591,15 @@ namespace KutuphaneYonetimSistemi.Database
             if (!IsValidPhone(telefon)) return (false, "Telefon numarası 0 ile başlayan 11 haneli olmalıdır.");
             if (string.IsNullOrWhiteSpace(il) || string.IsNullOrWhiteSpace(ilce)) return (false, "İl ve ilçe zorunludur.");
 
+            if (dogumTarihi.Date > DateTime.Today) return (false, "Doğum tarihi gelecekte olamaz.");
+            if (YasHesapla(dogumTarihi) < 7) return (false, "Kütüphane üyesi en az 7 yaşında olmalıdır. Doğum tarihini kontrol edin.");
+
             var yeniKural = GetUyelikKurali(uyelikTipi);
             if (I(uRow["aktif_odunc_sayisi"]) > yeniKural.MaxOdunc)
                 return (false, $"Üyenin elinde {uRow["aktif_odunc_sayisi"]} kitap var; {uyelikTipi} limiti ({yeniKural.MaxOdunc}) bunun altında. Önce iadeler alınmalı.");
 
             string sql = $"UPDATE kullanicilar SET ad = {Q(ad.Trim())}, soyad = {Q(soyad.Trim())}, telefon = {QN(telefon)}, eposta = {Q(eposta.Trim())} WHERE kullanici_id = {kulId};\n" +
-                         $"UPDATE uyeler SET adres_il = {Q(il.Trim())}, adres_ilce = {Q(ilce.Trim())}, adres_detay = {QN(adresDetay)}, uyelik_tipi = {Q(uyelikTipi)} WHERE uye_id = {uyeId};";
+                         $"UPDATE uyeler SET adres_il = {Q(il.Trim())}, adres_ilce = {Q(ilce.Trim())}, adres_detay = {QN(adresDetay)}, uyelik_tipi = {Q(uyelikTipi)}, dogum_tarihi = {D(dogumTarihi)} WHERE uye_id = {uyeId};";
             return Persist(sql, () =>
             {
                 var kRow = Find("kullanicilar", "kullanici_id", kulId);
@@ -1431,6 +1608,7 @@ namespace KutuphaneYonetimSistemi.Database
                 uRow["adres_il"] = il.Trim(); uRow["adres_ilce"] = ilce.Trim();
                 uRow["adres_detay"] = string.IsNullOrWhiteSpace(adresDetay) ? DBNull.Value : adresDetay.Trim();
                 uRow["uyelik_tipi"] = uyelikTipi;
+                uRow["dogum_tarihi"] = dogumTarihi.Date;
                 AddAuditLog("UPDATE", "uyeler", uyeId, $"Üye güncellendi ({uRow["uyelik_no"]})");
             }, $"{ad.Trim()} {soyad.Trim()} adlı üyenin bilgileri güncellendi.");
         }
@@ -1452,12 +1630,10 @@ namespace KutuphaneYonetimSistemi.Database
             {
                 var kRow = Find("kullanicilar", "kullanici_id", kulId);
                 if (!B(kRow["aktif_mi"])) return (false, "Bu üyenin hesabı zaten pasif durumda.");
-                return Persist($"UPDATE kullanicilar SET aktif_mi = FALSE WHERE kullanici_id = {kulId};\n" +
-                               $"UPDATE rezervasyonlar SET rezervasyon_durumu = 'İptal Edildi' WHERE uye_id = {uyeId} AND rezervasyon_durumu = 'Beklemede';", () =>
+                return Persist($"UPDATE kullanicilar SET aktif_mi = FALSE WHERE kullanici_id = {kulId};", () => // bekleyen rezervasyonları trg_kullanici_pasif_rezervasyon iptal eder
                 {
                     kRow["aktif_mi"] = false;
-                    foreach (var r in Rows("rezervasyonlar").Where(r => I(r["uye_id"]) == uyeId && S(r["rezervasyon_durumu"]) == "Beklemede"))
-                        r["rezervasyon_durumu"] = "İptal Edildi";
+                    PasifUyeRezervasyonIptal(kulId);
                     AddAuditLog("UPDATE", "kullanicilar", kulId, $"Kullanıcı hesabı güncellendi ({kRow["kullanici_adi"]}) — değişen alanlar: aktif_mi");
                 }, $"Üyenin ({uNo}) geçmiş ödünç kayıtları bulunduğu için üyelik kaydı arşivde tutuldu.\n" +
                    "Hesap pasif duruma alındı ve bekleyen rezervasyonları iptal edildi.");
@@ -1483,18 +1659,23 @@ namespace KutuphaneYonetimSistemi.Database
             var k = Find("kullanicilar", "kullanici_id", kullaniciId);
             if (k == null) return (false, "Kullanıcı bulunamadı.");
             if (CurrentUser != null && kullaniciId == CurrentUser.KullaniciId) return (false, "Kendi hesabınızı pasifleştiremezsiniz.");
+            if (I(k["rol_id"]) != 3 && CurrentUser?.IsAdmin == false) return (false, "Personel hesaplarının durumunu yalnızca yönetici değiştirebilir.");
             bool yeni = !B(k["aktif_mi"]);
+            int iptalEdilecek = 0;
             if (!yeni)
             {
                 var u = Find("uyeler", "kullanici_id", kullaniciId);
                 if (u != null && I(u["aktif_odunc_sayisi"]) > 0) return (false, "Elinde iade edilmemiş kitap bulunan üyenin hesabı pasifleştirilemez.");
                 if (I(k["rol_id"]) == 1) return (false, "Yönetici hesapları pasifleştirilemez.");
+                if (u != null) iptalEdilecek = Rows("rezervasyonlar").Count(r => I(r["uye_id"]) == I(u["uye_id"]) && S(r["rezervasyon_durumu"]) == "Beklemede");
             }
             return Persist($"UPDATE kullanicilar SET aktif_mi = {(yeni ? "TRUE" : "FALSE")} WHERE kullanici_id = {kullaniciId};", () =>
             {
                 k["aktif_mi"] = yeni;
+                if (!yeni) PasifUyeRezervasyonIptal(kullaniciId);
                 AddAuditLog("UPDATE", "kullanicilar", kullaniciId, $"Kullanıcı hesabı güncellendi ({k["kullanici_adi"]}) — değişen alanlar: aktif_mi");
-            }, $"{k["ad"]} {k["soyad"]} adlı kullanıcının hesabı {(yeni ? "yeniden aktif edildi" : "pasif duruma alındı; bu hesapla giriş yapılamaz")}.");
+            }, $"{k["ad"]} {k["soyad"]} adlı kullanıcının hesabı {(yeni ? "yeniden aktif edildi" : "pasif duruma alındı; bu hesapla giriş yapılamaz")}." +
+               (iptalEdilecek > 0 ? $"\nBekleyen {iptalEdilecek} rezervasyonu iptal edildi; sıra sonraki üyelere geçti." : ""));
         }
 
         // =========================================================================
@@ -1536,10 +1717,20 @@ namespace KutuphaneYonetimSistemi.Database
             }, $"Personel ({ad.Trim()} {soyad.Trim()} - {sicilNo.Trim()}) eklendi.\n\n• Kullanıcı Adı: {ka}\n• Geçici Şifre: {geciciSifre}\nBu şifreyi personele iletin; ilk girişten sonra değiştirmelidir.");
         }
 
-        public (bool Success, string Message) UpdateStaff(int personelId, int subeId, int? yoneticiId, string unvan, decimal maas)
+        /// <summary>Personel bilgilerini günceller. Kullanıcı adı ve TC kimlik numarası hesabın kimliği olduğu için değiştirilemez.</summary>
+        public (bool Success, string Message) UpdateStaff(int personelId, string ad, string soyad, string eposta, string telefon, int subeId, int? yoneticiId, string sicilNo, string unvan, decimal maas, DateTime iseGiris)
         {
             var pRow = Find("personeller", "personel_id", personelId);
             if (pRow == null) return (false, "Lütfen listeden bir personel seçin.");
+            int kulId = I(pRow["kullanici_id"]);
+            if (string.IsNullOrWhiteSpace(ad) || string.IsNullOrWhiteSpace(soyad)) return (false, "Ad ve soyad zorunludur.");
+            if (!IsValidEmail(eposta)) return (false, "Geçerli bir e-posta adresi girin.");
+            if (EmailExists(eposta, kulId)) return (false, "Bu e-posta adresi başka bir hesapta kayıtlı.");
+            if (!IsValidPhone(telefon)) return (false, "Telefon numarası 0 ile başlayan 11 haneli olmalıdır.");
+            if (string.IsNullOrWhiteSpace(sicilNo)) return (false, "Sicil numarası zorunludur.");
+            if (Rows("personeller").Any(r => I(r["personel_id"]) != personelId && S(r["sicil_no"]).Equals(sicilNo.Trim(), StringComparison.OrdinalIgnoreCase)))
+                return (false, "Bu sicil numarası başka bir personele ait.");
+            if (iseGiris.Date > DateTime.Today) return (false, "İşe giriş tarihi gelecekte olamaz.");
             if (string.IsNullOrWhiteSpace(unvan)) return (false, "Görev unvanı zorunludur.");
             if (maas <= 0) return (false, "Maaş pozitif bir tutar olmalıdır.");
             int? yon = yoneticiId.HasValue && yoneticiId.Value > 0 ? yoneticiId : null;
@@ -1555,14 +1746,26 @@ namespace KutuphaneYonetimSistemi.Database
                 cur = y == null || y["yonetici_id"] == DBNull.Value ? null : I(y["yonetici_id"]);
             }
 
-            return Persist($"UPDATE personeller SET sube_id = {subeId}, yonetici_id = {IntOrNull(yon)}, unvan = {Q(unvan.Trim())}, maas = {N(maas)} WHERE personel_id = {personelId};", () =>
+            string sql = $"UPDATE kullanicilar SET ad = {Q(ad.Trim())}, soyad = {Q(soyad.Trim())}, eposta = {Q(eposta.Trim())}, telefon = {QN(telefon)} WHERE kullanici_id = {kulId};\n" +
+                         $"UPDATE personeller SET sube_id = {subeId}, yonetici_id = {IntOrNull(yon)}, sicil_no = {Q(sicilNo.Trim())}, unvan = {Q(unvan.Trim())}, maas = {N(maas)}, ise_giris_tarihi = {D(iseGiris)} WHERE personel_id = {personelId};";
+            var res = Persist(sql, () =>
             {
+                var kRow = Find("kullanicilar", "kullanici_id", kulId);
+                kRow["ad"] = ad.Trim(); kRow["soyad"] = soyad.Trim(); kRow["eposta"] = eposta.Trim();
+                kRow["telefon"] = string.IsNullOrWhiteSpace(telefon) ? DBNull.Value : telefon.Trim();
+                pRow["sicil_no"] = sicilNo.Trim();
+                pRow["ise_giris_tarihi"] = iseGiris.Date;
                 pRow["sube_id"] = subeId;
                 pRow["yonetici_id"] = yon.HasValue ? yon.Value : DBNull.Value;
                 pRow["unvan"] = unvan.Trim();
                 pRow["maas"] = maas;
                 AddAuditLog("UPDATE", "personeller", personelId, $"Personel güncellendi ({pRow["sicil_no"]})");
-            }, $"{S(UyeKullaniciRowPersonel(personelId)?["ad"])} {S(UyeKullaniciRowPersonel(personelId)?["soyad"])} adlı personelin bilgileri güncellendi.");
+            }, $"{ad.Trim()} {soyad.Trim()} adlı personelin bilgileri güncellendi.");
+            if (res.Success && CurrentUser?.PersonelId == personelId)
+            {
+                CurrentUser.Ad = ad.Trim(); CurrentUser.Soyad = soyad.Trim(); CurrentUser.AdSoyad = $"{ad.Trim()} {soyad.Trim()}"; CurrentUser.Eposta = eposta.Trim();
+            }
+            return res;
         }
 
         public (bool Success, string Message) DeleteStaff(int personelId)
@@ -1575,7 +1778,8 @@ namespace KutuphaneYonetimSistemi.Database
             if (I(kRow?["rol_id"]) == 1) return (false, "Yönetici hesabına sahip personel silinemez.");
             string sicil = S(pRow["sicil_no"]);
 
-            bool gecmisVar = Rows("odunc_islemleri").Any(r => I(r["teslim_eden_personel_id"]) == personelId || I(r["teslim_alan_personel_id"]) == personelId);
+            bool gecmisVar = Rows("odunc_islemleri").Any(r => I(r["teslim_eden_personel_id"]) == personelId || I(r["teslim_alan_personel_id"]) == personelId)
+                          || Rows("cezalar").Any(c => I(c["tahsil_eden_personel_id"]) == personelId);
             if (gecmisVar)
             {
                 if (!B(kRow["aktif_mi"])) return (false, "Bu personelin hesabı zaten pasif durumda.");
@@ -1613,7 +1817,8 @@ namespace KutuphaneYonetimSistemi.Database
             var k = Find("kitaplar", "kitap_id", kitapId);
             if (k == null) return (false, "Kitap bulunamadı.");
             if (I(k["toplam_adet"]) == 0) return (false, "Bu kitabın kütüphanede kullanılabilir nüshası yok.");
-            if (I(k["mevcut_adet"]) > 0) return (false, $"Bu kitabın rafta {k["mevcut_adet"]} nüshası mevcut; rezervasyona gerek yok, kütüphaneden doğrudan ödünç alabilirsiniz.");
+            int serbest = I(k["mevcut_adet"]) - AyrilanNushaSayisi(kitapId); // raftaki tüm nüshalar ayrılmışsa yeni üye de sıraya girebilir
+            if (serbest > 0) return (false, $"Bu kitabın rafta {serbest} nüshası mevcut; rezervasyona gerek yok, kütüphaneden doğrudan ödünç alabilirsiniz.");
             if (Rows("odunc_islemleri").Any(o => I(o["uye_id"]) == uyeId && I(o["kitap_id"]) == kitapId && S(o["odunc_durumu"]) != "İade Edildi"))
                 return (false, "Bu kitap zaten sizde ödünç olarak bulunuyor.");
             if (Rows("rezervasyonlar").Any(r => I(r["uye_id"]) == uyeId && I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede"))
@@ -1621,17 +1826,15 @@ namespace KutuphaneYonetimSistemi.Database
             if (Rows("rezervasyonlar").Count(r => I(r["uye_id"]) == uyeId && S(r["rezervasyon_durumu"]) == "Beklemede") >= MaxBekleyenRezervasyon)
                 return (false, $"Aynı anda en fazla {MaxBekleyenRezervasyon} bekleyen rezervasyon olabilir.");
 
-            var sonIade = Rows("odunc_islemleri").Where(o => I(o["kitap_id"]) == kitapId && S(o["odunc_durumu"]) != "İade Edildi")
-                                                 .Select(o => Convert.ToDateTime(o["son_iade_tarihi"])).DefaultIfEmpty(DateTime.Today).Max();
-            DateTime gecerlilik = (sonIade > DateTime.Today ? sonIade : DateTime.Today).AddDays(7);
             int siradakiler = Rows("rezervasyonlar").Count(r => I(r["kitap_id"]) == kitapId && S(r["rezervasyon_durumu"]) == "Beklemede");
 
+            string kitapAdi = S(k["kitap_adi"]);
             return Persist($"CALL sp_rezervasyon_olustur({uyeId}, {kitapId});", () =>
             {
                 int nextId = NextId("rezervasyonlar", "rezervasyon_id");
-                Db.Tables["rezervasyonlar"].Rows.Add(nextId, uyeId, kitapId, DateTime.Now, gecerlilik, "Beklemede");
+                Db.Tables["rezervasyonlar"].Rows.Add(nextId, uyeId, kitapId, DateTime.Now, DBNull.Value, "Beklemede");
                 AddAuditLog("INSERT", "rezervasyonlar", nextId, "Rezervasyon eklendi (Beklemede)");
-            }, $"'{k["kitap_adi"]}' için rezervasyon oluşturuldu.\n• Sıradaki konum: {siradakiler + 1}\n• Geçerlilik: {gecerlilik:dd.MM.yyyy} tarihine kadar\nKitap iade edildiğinde kütüphane görevlisi sizinle iletişime geçecektir.");
+            }, $"'{kitapAdi}' için rezervasyon oluşturuldu.\n• Sıradaki konum: {siradakiler + 1}\n\nSıra geldiğinde kitap {RezervasyonTeslimGun} gün boyunca ayrılır ve kütüphane görevlisi üyeyle iletişime geçer. Bu sürede teslim alınmayan kitap sıradaki üyeye verilir.");
         }
 
         public (bool Success, string Message) CancelReservation(int rezId, int? sadeceUyeId = null)

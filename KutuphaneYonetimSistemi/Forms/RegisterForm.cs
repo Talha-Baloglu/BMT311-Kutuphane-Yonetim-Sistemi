@@ -72,7 +72,7 @@ namespace KutuphaneYonetimSistemi.Forms
             _txtTc.MaxLength = 11;
             _txtTc.KeyPress += (s, e) => { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
             FieldLabel("Doğum Tarihi *", xR, y);
-            _dtpDogum = new DateTimePicker
+            _dtpDogum = new ThemedDatePicker
             {
                 Location = new Point(xR, y + 20),
                 Width = w,
@@ -93,7 +93,7 @@ namespace KutuphaneYonetimSistemi.Forms
 
             Section("ÜYELİK VE HESAP BİLGİLERİ", xL, y); y += 24;
             FieldLabel("Üyelik Türü *", xL, y);
-            _cmbTip = new ComboBox { Location = new Point(xL, y + 20), Width = w, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+            _cmbTip = new ThemedComboBox { Location = new Point(xL, y + 20), Width = w, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbTip.Items.AddRange(new object[] { "Standart", "Öğrenci" });
             _cmbTip.SelectedIndexChanged += (s, e) => UpdateTipBilgi();
             _card.Controls.Add(_cmbTip);
@@ -168,6 +168,7 @@ namespace KutuphaneYonetimSistemi.Forms
             {
                 bool dark = ThemeState.IsDarkMode;
                 Color pageBg = ThemeState.PageBg, cardBg = ThemeState.CardBg;
+                ThemeApplier.BaslikCubugu(this);
                 BackColor = pageBg;
                 ForeColor = ThemeState.TextPrimary;
 
@@ -196,10 +197,7 @@ namespace KutuphaneYonetimSistemi.Forms
                         case TextBox t: t.BackColor = ThemeState.InputBg; t.ForeColor = ThemeState.TextPrimary; t.BorderStyle = BorderStyle.FixedSingle; break;
                         case ComboBox cb: cb.BackColor = ThemeState.InputBg; cb.ForeColor = ThemeState.TextPrimary; break;
                         case CheckBox ch: ch.BackColor = cardBg; ch.ForeColor = ThemeState.TextPrimary; break;
-                        case DateTimePicker d:
-                            d.CalendarMonthBackground = ThemeState.InputBg;
-                            d.CalendarForeColor = ThemeState.TextPrimary;
-                            break;
+                        case ThemedDatePicker d: d.TemaUygula(); break;
                     }
                 }
 
